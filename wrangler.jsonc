@@ -1,17 +1,17 @@
 
-export default {
-  async fetch(request, env) {
-    return new Response(
-      JSON.stringify({
-        status: "ok",
-        service: "Galaxy Chat API",
-        database: Boolean(env.DB)
-      }),
-      {
-        headers: {
-          "Content-Type": "application/json"
-        }
-      }
-    );
-  }
-};
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "galaxy-chat-api",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-14",
+  "observability": {
+    "enabled": true
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "galaxy-chat-db",
+      "database_id": "80e18ef0-6f15-4c53-b879-7fe33ab6d8eb"
+    }
+  ]
+}
