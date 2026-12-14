@@ -1,0 +1,815 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+<title>کهکشان چت | Galaxy Chat</title>
+<link href="https://cdn.jsdelivr.net/gh/rastikdar/vazirmatn@v33.003/Vazirmatn-font-face.css" rel="stylesheet" />
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<script src="https://cdn.tailwindcss.com"></script>
+
+<style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body { height: 100%; margin: 0; padding: 0; overflow: hidden; font-family: 'Vazirmatn', sans-serif; }
+    
+    :root {
+        --theme-primary: #6366f1; --theme-secondary: #8b5cf6; --theme-accent: #a78bfa;
+        --theme-bg1: #0f172a; --theme-bg2: #020617; --theme-bg3: #000000;
+        --theme-header: rgba(15, 23, 42, 0.7); --theme-nav: rgba(30, 41, 59, 0.9);
+        --theme-text: #f8fafc; --theme-text-muted: #94a3b8; --theme-border: rgba(148, 163, 184, 0.2);
+        --theme-bubble-other: rgba(30, 41, 59, 0.9);
+    }
+
+    body.light-theme {
+        --theme-bg1: #e0e7ff; --theme-bg2: #f8fafc; --theme-bg3: #ffffff;
+        --theme-header: rgba(255, 255, 255, 0.85); --theme-nav: rgba(241, 245, 249, 0.95);
+        --theme-text: #0f172a; --theme-text-muted: #64748b; --theme-border: rgba(148, 163, 184, 0.4);
+        --theme-bubble-other: rgba(255, 255, 255, 0.9);
+    }
+
+    body.theme-blackhole { --theme-primary: #4b5563; --theme-secondary: #1f2937; --theme-bg1: #000000; --theme-bg2: #111827; --theme-text: #f3f4f6; }
+    body.theme-sun { --theme-primary: #f59e0b; --theme-secondary: #ea580c; --theme-bg1: #7c2d12; --theme-bg2: #451a03; --theme-text: #fff7ed; }
+    body.theme-neon { --theme-primary: #10b981; --theme-secondary: #06b6d4; --theme-bg1: #022c22; --theme-bg2: #064e3b; --theme-text: #ecfdf5; }
+    body.theme-cyberpunk { --theme-primary: #f43f5e; --theme-secondary: #8b5cf6; --theme-bg1: #1e1b4b; --theme-bg2: #31102f; --theme-text: #fdf4ff; }
+
+    body {
+        background-color: var(--theme-bg2);
+        color: var(--theme-text); display: flex; justify-content: center;
+        transition: background-color 0.5s ease, color 0.3s ease;
+    }
+
+    #galaxyCanvas { position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; }
+    .nebula-layer {
+        position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none;
+        background: radial-gradient(circle at 15% 50%, rgba(99, 102, 241, 0.15), transparent 40%), radial-gradient(circle at 85% 30%, rgba(139, 92, 246, 0.15), transparent 40%);
+        filter: blur(40px); animation: nebulaPulse 10s infinite alternate;
+    }
+    @keyframes nebulaPulse { 0% { opacity: 0.7; transform: scale(1); } 100% { opacity: 1; transform: scale(1.05); } }
+
+    .app-container { width: 100%; max-width: 600px; height: 100dvh; display: flex; flex-direction: column; position: relative; z-index: 10; }
+
+    .header { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; background: var(--theme-header); backdrop-filter: blur(20px); border-bottom: 1px solid var(--theme-border); z-index: 20; height: 65px; transition: 0.3s; }
+    .icon-btn { width: 42px; height: 42px; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: var(--theme-text-muted); cursor: pointer; transition: 0.2s; background: rgba(128,128,128,0.1); border: none; font-size: 18px; }
+    .icon-btn:hover { background: var(--theme-primary); color: white; transform: scale(1.05); }
+
+    #setupModal { position: fixed; inset: 0; background: rgba(0,0,0,0.8); backdrop-filter: blur(10px); z-index: 500; display: none; align-items: center; justify-content: center; padding: 20px; }
+    .setup-content { background: var(--theme-bg2); border: 1px solid var(--theme-border); border-radius: 24px; width: 100%; max-width: 400px; padding: 30px; text-align: center; max-height: 90dvh; overflow-y: auto; }
+
+    .chat-list { flex: 1; overflow-y: auto; padding: 15px; }
+    .chat-item { display: flex; align-items: center; padding: 14px; border-radius: 16px; cursor: pointer; margin-bottom: 10px; background: var(--theme-bubble-other); border: 1px solid var(--theme-border); transition: 0.2s; }
+    .chat-item:hover { transform: translateY(-2px); border-color: var(--theme-primary); box-shadow: 0 4px 15px rgba(0,0,0,0.1); }
+    .chat-avatar { width: 55px; height: 55px; border-radius: 50%; background: linear-gradient(135deg, var(--theme-primary), var(--theme-secondary)); display: flex; align-items: center; justify-content: center; font-size: 26px; margin-left: 14px; border: 2px solid rgba(255,255,255,0.2); overflow: hidden; flex-shrink: 0;}
+    
+    #chat-view { display: none; flex-direction: column; height: 100%; position: absolute; top: 0; left: 0; width: 100%; z-index: 30; background: var(--theme-bg2); }
+    .chat-messages { flex: 1; overflow-y: auto; padding: 20px 15px; display: flex; flex-direction: column; gap: 20px; }
+
+    .msg-container { display: flex; align-items: flex-end; gap: 8px; width: 100%; position: relative; }
+    .msg-container.mine { flex-direction: row-reverse; }
+    .msg-avatar { width: 36px; height: 36px; border-radius: 50%; background: rgba(0,0,0,0.2); display: flex; align-items: center; justify-content: center; font-size: 22px; overflow: hidden; flex-shrink: 0; box-shadow: 0 2px 8px rgba(0,0,0,0.2); border: 2px solid rgba(255,255,255,0.1); }
+    .msg-content-wrapper { display: flex; flex-direction: column; max-width: 80%; }
+    .mine .msg-content-wrapper { align-items: flex-start; }
+    .other .msg-content-wrapper { align-items: flex-end; }
+    .msg-sender-name { font-size: 13px; font-weight: bold; margin-bottom: 4px; padding: 0 4px; text-shadow: 0 1px 2px rgba(0,0,0,0.2); }
+    .mine .msg-sender-name { color: var(--theme-text-muted); }
+    .msg-bubble { padding: 10px 14px; border-radius: 18px; font-size: 14.5px; line-height: 1.6; position: relative; word-wrap: break-word; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
+    .mine .msg-bubble { border-bottom-right-radius: 4px; background: linear-gradient(135deg, var(--theme-primary), var(--theme-secondary)); color: white; }
+    .other .msg-bubble { border-bottom-left-radius: 4px; color: white; }
+    .msg-pinned { border: 2px solid #f59e0b !important; box-shadow: 0 0 10px rgba(245, 158, 11, 0.4); }
+    .msg-tools { position: absolute; top: 0; left: -35px; opacity: 0; transition: 0.2s; }
+    .mine .msg-tools { left: auto; right: -35px; }
+    .msg-container:hover .msg-tools, .msg-container:active .msg-tools { opacity: 1; }
+    .tool-btn { width: 28px; height: 28px; border-radius: 50%; background: rgba(0,0,0,0.4); color: white; display: flex; align-items: center; justify-content: center; cursor: pointer; font-size: 12px; border: 1px solid rgba(255,255,255,0.2); backdrop-filter: blur(5px); }
+
+    .chat-footer { padding: 12px 15px; background: var(--theme-nav); border-top: 1px solid var(--theme-border); display: flex; align-items: center; gap: 10px; transition: 0.3s; }
+    .input-box { flex: 1; background: rgba(0,0,0,0.2); border-radius: 24px; display: flex; align-items: center; padding: 0 18px; border: 1px solid var(--theme-border); }
+    body.light-theme .input-box { background: #fff; }
+    .input-box input { flex: 1; background: transparent; border: none; color: var(--theme-text); padding: 14px 0; outline: none; font-family: inherit; }
+    .send-btn { width: 46px; height: 46px; border-radius: 50%; background: linear-gradient(135deg, var(--theme-primary), var(--theme-secondary)); color: white; border: none; cursor: pointer; transition: 0.2s; }
+    .send-btn:hover { transform: scale(1.05); }
+
+    .modal-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.8); backdrop-filter: blur(5px); z-index: 100; align-items: center; justify-content: center; padding: 20px; }
+    .modal-content { background: var(--theme-bg2); border: 1px solid var(--theme-border); border-radius: 20px; width: 100%; max-width: 400px; padding: 20px; color: var(--theme-text); }
+    
+    #msgActionMenu { position: fixed; background: var(--theme-nav); backdrop-filter: blur(15px); border: 1px solid var(--theme-border); border-radius: 12px; padding: 5px; z-index: 200; display: none; flex-direction: column; gap: 2px; min-width: 150px; box-shadow: 0 10px 30px rgba(0,0,0,0.3); }
+    #msgActionMenu button { padding: 10px; border-radius: 8px; text-align: right; color: var(--theme-text); background: transparent; border: none; cursor: pointer; font-family: inherit; display: flex; align-items: center; gap: 8px; font-size: 13px; transition: 0.2s; }
+    #msgActionMenu button:hover { background: rgba(128,128,128,0.2); }
+    #msgActionMenu button.danger { color: #ef4444; display: none; }
+
+    .wheel-container { position: relative; width: 100%; max-width: 280px; margin: 0 auto; aspect-ratio: 1; }
+    #wheelCanvas { width: 100%; height: 100%; border-radius: 50%; box-shadow: 0 0 40px var(--theme-primary), inset 0 0 20px rgba(0,0,0,0.8); border: 4px solid var(--theme-border); }
+    .wheel-pointer { position: absolute; top: -20px; left: 50%; transform: translateX(-50%); font-size: 40px; z-index: 3; filter: drop-shadow(0 4px 6px rgba(0,0,0,0.8)); }
+
+    .emoji-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-bottom: 15px; }
+    .emoji-option { font-size: 28px; padding: 10px; text-align: center; cursor: pointer; border-radius: 12px; background: rgba(128,128,128,0.1); border: 2px solid transparent; transition: 0.2s; }
+    .emoji-option:hover { background: rgba(128,128,128,0.2); }
+    .emoji-option.selected { border-color: var(--theme-primary); background: rgba(99, 102, 241, 0.2); }
+
+    .theme-btn { display: flex; justify-content: space-between; align-items: center; padding: 12px; border-radius: 12px; margin-bottom: 8px; background: rgba(128,128,128,0.1); border: 1px solid var(--theme-border); color: var(--theme-text); cursor: pointer; transition: 0.2s; }
+    .theme-btn:hover { background: rgba(128,128,128,0.2); }
+    .theme-btn.locked { opacity: 0.5; cursor: not-allowed; }
+</style>
+</head>
+<body>
+
+<div class="nebula-layer"></div>
+<canvas id="galaxyCanvas"></canvas>
+
+<!-- مودال ساخت پروفایل (اولین ورود) -->
+<div id="setupModal">
+    <div class="setup-content">
+        <div class="text-5xl mb-4">👋</div>
+        <h2 class="text-2xl font-bold mb-2">خوش اومدی به کهکشان چت!</h2>
+        <p class="text-gray-400 text-sm mb-4">یک شخصیت فضایی برای خودت انتخاب کن.</p>
+        
+        <div class="emoji-grid" id="setupEmojiGrid">
+            <div class="emoji-option" onclick="selectSetupEmoji('👽', this)">👽</div>
+            <div class="emoji-option" onclick="selectSetupEmoji('👨‍🚀', this)">👨‍🚀</div>
+            <div class="emoji-option" onclick="selectSetupEmoji('👾', this)">👾</div>
+            <div class="emoji-option" onclick="selectSetupEmoji('🤖', this)">🤖</div>
+            <div class="emoji-option" onclick="selectSetupEmoji('🦊', this)">🦊</div>
+            <div class="emoji-option" onclick="selectSetupEmoji('🐱', this)">🐱</div>
+            <div class="emoji-option" onclick="selectSetupEmoji('🦁', this)">🦁</div>
+            <div class="emoji-option" onclick="selectSetupEmoji('🐼', this)">🐼</div>
+            <div class="emoji-option" onclick="selectSetupEmoji('🐧', this)">🐧</div>
+            <div class="emoji-option" onclick="selectSetupEmoji('🦉', this)">🦉</div>
+        </div>
+
+        <input type="text" id="setupName" placeholder="اسم نمایشی شما" class="w-full bg-slate-800 text-white rounded-xl p-3 mb-3 border border-slate-700 outline-none text-center">
+        <input type="text" id="setupId" placeholder="آیدی (مثلاً @ali)" class="w-full bg-slate-800 text-white rounded-xl p-3 mb-3 border border-slate-700 outline-none text-center" dir="ltr">
+        
+        <button onclick="createInitialProfile()" class="w-full bg-indigo-600 text-white py-3 rounded-xl font-bold hover:bg-indigo-700 transition">ورود به چت</button>
+    </div>
+</div>
+
+<!-- منوی پیام -->
+<div id="msgActionMenu">
+    <button onclick="replyToMsg()"><i class="fas fa-reply"></i> پاسخ</button>
+    <button id="pinActionBtn" onclick="pinMessage()"><i class="fas fa-thumbtack"></i> سنجاق کردن</button>
+    <button id="deleteActionBtn" class="danger" onclick="deleteMsg()"><i class="fas fa-trash"></i> حذف پیام</button>
+</div>
+
+<!-- مودال تنظیمات پروفایل -->
+<div id="profileModal" class="modal-overlay">
+    <div class="modal-content">
+        <h2 class="text-xl font-bold mb-4 text-center">پروفایل من</h2>
+        
+        <div class="emoji-grid" id="profileEmojiGrid">
+            <div class="emoji-option" onclick="selectProfileEmoji('👽', this)">👽</div>
+            <div class="emoji-option" onclick="selectProfileEmoji('👨‍🚀', this)">👨‍🚀</div>
+            <div class="emoji-option" onclick="selectProfileEmoji('👾', this)">👾</div>
+            <div class="emoji-option" onclick="selectProfileEmoji('🤖', this)">🤖</div>
+            <div class="emoji-option" onclick="selectProfileEmoji('🦊', this)">🦊</div>
+            <div class="emoji-option" onclick="selectProfileEmoji('🐱', this)">🐱</div>
+            <div class="emoji-option" onclick="selectProfileEmoji('🦁', this)">🦁</div>
+            <div class="emoji-option" onclick="selectProfileEmoji('🐼', this)">🐼</div>
+            <div class="emoji-option" onclick="selectProfileEmoji('🐧', this)">🐧</div>
+            <div class="emoji-option" onclick="selectProfileEmoji('🦉', this)">🦉</div>
+        </div>
+
+        <input type="text" id="profName" placeholder="نام شما" class="w-full bg-slate-800 text-white rounded-xl p-3 mb-3 border border-slate-700 outline-none">
+        <input type="text" id="profId" placeholder="آیدی (مثلاً @ali)" class="w-full bg-slate-800 text-white rounded-xl p-3 mb-3 border border-slate-700 outline-none" dir="ltr">
+        
+        <button onclick="saveProfile()" class="w-full bg-indigo-600 text-white py-3 rounded-xl font-bold hover:bg-indigo-700 transition">ذخیره</button>
+        <button onclick="closeModal('profileModal')" class="w-full mt-2 text-gray-400 text-sm">لغو</button>
+    </div>
+</div>
+
+<!-- مودال تم‌ها و جایزه‌ها -->
+<div id="themesModal" class="modal-overlay">
+    <div class="modal-content">
+        <h2 class="text-xl font-bold mb-4 text-center">تم‌های سایت</h2>
+        <p class="text-xs text-center text-gray-400 mb-4">با چرخاندن گردونه، تم‌های قفل را باز کنید!</p>
+        <div id="themesList"></div>
+        <button onclick="closeModal('themesModal')" class="w-full mt-4 bg-slate-700 text-white py-2 rounded-xl text-sm transition hover:bg-slate-600">بستن</button>
+    </div>
+</div>
+
+<!-- مودال ساخت گروه / کانال -->
+<div id="createGroupModal" class="modal-overlay">
+    <div class="modal-content">
+        <h2 class="text-xl font-bold mb-4 text-center" id="createGroupTitle">ساخت گروه جدید</h2>
+        <input type="text" id="groupName" placeholder="نام گروه یا کانال" class="w-full bg-slate-800 text-white rounded-xl p-3 mb-4 border border-slate-700 outline-none text-center">
+        <input type="hidden" id="groupType" value="group">
+        <button onclick="createGroup()" class="w-full bg-indigo-600 text-white py-3 rounded-xl font-bold hover:bg-indigo-700 transition">ساخت</button>
+        <button onclick="closeModal('createGroupModal')" class="w-full mt-2 text-gray-400 text-sm">لغو</button>
+    </div>
+</div>
+
+<!-- مودال گردونه -->
+<div id="wheelModal" class="modal-overlay">
+    <div class="modal-content text-center" style="max-width: 380px;">
+        <h2 class="font-bold text-2xl text-transparent bg-clip-text bg-gradient-to-r from-yellow-400 to-pink-500 mb-4">گردونه جایزه</h2>
+        <div class="wheel-container mb-4">
+            <div class="wheel-pointer">🔻</div>
+            <canvas id="wheelCanvas" width="400" height="400"></canvas>
+        </div>
+        <button id="spinBtn" onclick="spinWheel()" class="w-full bg-gradient-to-r from-yellow-500 to-orange-600 text-white font-bold text-lg py-3 rounded-xl mb-3 shadow-lg hover:scale-105 transition">بچرخان! 🎰</button>
+        <div id="wheelResult" class="text-lg font-bold mb-2 h-8 text-yellow-400"></div>
+        <button onclick="closeModal('wheelModal')" class="w-full text-gray-400 text-sm py-2">بستن</button>
+    </div>
+</div>
+
+<!-- اپلیکیشن -->
+<div class="app-container">
+    <header class="header" id="mainHeader">
+        <div class="flex items-center gap-3">
+            <div id="mainAvatar" onclick="openModal('themesModal')" class="w-10 h-10 rounded-full bg-gradient-to-tr from-indigo-500 to-purple-500 flex items-center justify-center text-2xl cursor-pointer overflow-hidden border-2 border-indigo-400">
+                👽
+            </div>
+            <h1 class="font-bold text-lg">کهکشان چت</h1>
+        </div>
+        <div class="flex gap-2">
+            <a href="https://rubika.ir/aihoshyar" target="_blank" class="icon-btn text-blue-500" title="کانال روبیکا">
+                <i class="fas fa-paper-plane"></i>
+            </a>
+            <button onclick="openModal('wheelModal')" class="icon-btn text-pink-400"><i class="fas fa-dharmachakra"></i></button>
+            <button onclick="toggleTheme()" class="icon-btn text-yellow-400"><i class="fas fa-moon" id="themeIcon"></i></button>
+            <button onclick="openModal('profileModal')" class="icon-btn"><i class="fas fa-cog"></i></button>
+        </div>
+    </header>
+
+    <div class="chat-list" id="chatListContainer">
+        <div class="grid grid-cols-2 gap-2 mb-5">
+            <button onclick="openCreateGroup('group')" class="bg-indigo-600/80 text-white py-3 rounded-xl text-sm font-bold shadow-lg flex items-center justify-center gap-2 hover:bg-indigo-700 transition"><i class="fas fa-users"></i> گروه جدید</button>
+            <button onclick="openCreateGroup('channel')" class="bg-purple-600/80 text-white py-3 rounded-xl text-sm font-bold shadow-lg flex items-center justify-center gap-2 hover:bg-purple-700 transition"><i class="fas fa-bullhorn"></i> کانال جدید</button>
+        </div>
+        <button onclick="loadChats()" class="w-full bg-slate-700/50 text-white py-2 rounded-xl text-sm mb-4 hover:bg-slate-700 transition"><i class="fas fa-sync-alt"></i> بروزرسانی لیست</button>
+        
+        <div id="chatItems"></div>
+    </div>
+
+    <div id="chat-view">
+        <div class="header">
+            <button class="icon-btn" onclick="closeChat()"><i class="fas fa-arrow-right"></i></button>
+            <div class="flex items-center gap-3 flex-1">
+                <div id="activeChatAvatar" class="w-10 h-10 rounded-full bg-indigo-500 flex items-center justify-center text-2xl overflow-hidden">👥</div>
+                <div>
+                    <div id="activeChatName" class="font-bold text-sm">...</div>
+                    <div class="text-[10px] text-green-400">آنلاین</div>
+                </div>
+            </div>
+            <button onclick="startVoiceCall()" class="icon-btn text-green-400"><i class="fas fa-phone"></i></button>
+        </div>
+
+        <div class="chat-messages" id="chatMessagesBox"></div>
+
+        <div id="reply-banner" class="hidden bg-slate-800 p-2 text-sm border-r-4 border-indigo-500 mb-1 mx-2 rounded shadow-lg">
+            <span class="text-indigo-400 font-bold" id="reply-name">پاسخ به...</span>
+            <i class="fas fa-times float-left text-red-500 cursor-pointer" onclick="cancelReply()"></i>
+        </div>
+
+        <div class="chat-footer">
+            <button class="icon-btn text-xl" onclick="alert('ارسال فایل، عکس و ویس در حال آپدیت است! به زودی...')"><i class="fas fa-plus-circle"></i></button>
+            <div class="input-box">
+                <input type="text" id="chatInput" placeholder="پیام..." onkeypress="handleEnter(event)">
+            </div>
+            <button class="send-btn" onclick="sendMessage()"><i class="fas fa-paper-plane"></i></button>
+        </div>
+    </div>
+</div>
+
+<script>
+    // ==================== تنظیمات JSONBin ====================
+    const JSONBIN_URL = "https://api.jsonbin.io/v3/b/6b1e42f175de94618d56b3d3";
+    const MASTER_KEY = "$2a$10$MMlA1dxQ5Ts2YnO8hEgRze4n12AqdbkwDcqL7.t27KDdj0d2XRIbm";
+
+    let myProfile = {
+        id: localStorage.getItem('user_id') || "",
+        name: localStorage.getItem('user_name') || "",
+        username: localStorage.getItem('user_username') || "",
+        avatar: localStorage.getItem('user_avatar') || "👽"
+    };
+
+    let currentChatId = ''; 
+    let messages = [];
+    let selectedMsgId = null;
+    let replyTo = null;
+    
+    let tempSetupEmoji = "👽";
+    let tempProfileEmoji = "👽";
+
+    // سیستم قفل تم‌ها
+    let unlockedThemes = JSON.parse(localStorage.getItem('unlocked_themes')) || ['default'];
+    let currentTheme = localStorage.getItem('current_theme') || 'default';
+
+    const allThemes = {
+        'default': { name: 'کهکشان (پیش‌فرض)', class: '' },
+        'light': { name: 'روشن', class: 'light-theme' },
+        'theme-blackhole': { name: 'سیاه‌چاله', class: 'theme-blackhole' },
+        'theme-sun': { name: 'خورشید شعله‌ور', class: 'theme-sun' },
+        'theme-neon': { name: 'نئون سبز', class: 'theme-neon' },
+        'theme-cyberpunk': { name: 'سایبرپانک', class: 'theme-cyberpunk' }
+    };
+
+    function applyTheme(themeId) {
+        document.body.className = '';
+        if(allThemes[themeId].class) document.body.classList.add(allThemes[themeId].class);
+        currentTheme = themeId;
+        localStorage.setItem('current_theme', themeId);
+        updateThemeIcon();
+    }
+
+    function updateThemeIcon() {
+        const icon = document.getElementById('themeIcon');
+        if(currentTheme === 'light') {
+            icon.classList.remove('fa-moon'); icon.classList.add('fa-sun');
+            icon.parentElement.classList.replace('text-yellow-400', 'text-indigo-600');
+        } else {
+            icon.classList.remove('fa-sun'); icon.classList.add('fa-moon');
+            icon.parentElement.classList.replace('text-indigo-600', 'text-yellow-400');
+        }
+    }
+
+    function toggleTheme() {
+        if(currentTheme === 'light') applyTheme('default');
+        else applyTheme('light');
+    }
+
+    function loadThemes() {
+        const list = document.getElementById('themesList');
+        list.innerHTML = '';
+        for (const [id, data] of Object.entries(allThemes)) {
+            const isUnlocked = unlockedThemes.includes(id);
+            const btn = document.createElement('button');
+            btn.className = `theme-btn ${!isUnlocked ? 'locked' : ''}`;
+            let icon = isUnlocked ? (currentTheme === id ? '<i class="fas fa-check-circle text-green-500"></i>' : '<i class="fas fa-paint-roller text-indigo-400"></i>') : '<i class="fas fa-lock text-gray-500"></i>';
+            btn.innerHTML = `<span>${data.name}</span>${icon}`;
+            if(isUnlocked) btn.onclick = () => { applyTheme(id); closeModal('themesModal'); };
+            list.appendChild(btn);
+        }
+    }
+
+    // ================== گردونه شانس 24 ساعته ==================
+    const wheelPrizes = [
+        { type: 'theme', id: 'theme-blackhole', label: 'سیاه‌چاله', color: '#1f2937' },
+        { type: 'theme', id: 'theme-sun', label: 'خورشید', color: '#ea580c' },
+        { type: 'theme', id: 'theme-neon', label: 'نئون', color: '#10b981' },
+        { type: 'theme', id: 'theme-cyberpunk', label: 'سایبرپانک', color: '#f43f5e' },
+        { type: 'empty', label: 'پوچ', color: '#6b7280' },
+        { type: 'theme', id: 'theme-blackhole', label: 'سیاه‌چاله', color: '#1f2937' },
+        { type: 'theme', id: 'theme-sun', label: 'خورشید', color: '#ea580c' },
+        { type: 'empty', label: 'شانس دوباره', color: '#8b5cf6' }
+    ];
+
+    let isSpinning = false;
+    let countdownInterval = null;
+
+    function drawWheel() {
+        const canvas = document.getElementById('wheelCanvas'); const ctx = canvas.getContext('2d');
+        const cx = 200, cy = 200, radius = 190; const sliceAngle = (2 * Math.PI) / wheelPrizes.length;
+        ctx.clearRect(0, 0, 400, 400); canvas.style.transform = `rotate(0rad)`;
+        for (let i = 0; i < wheelPrizes.length; i++) {
+            const startAngle = i * sliceAngle, endAngle = startAngle + sliceAngle;
+            ctx.beginPath(); ctx.moveTo(cx, cy); ctx.arc(cx, cy, radius, startAngle, endAngle);
+            ctx.fillStyle = wheelPrizes[i].color; ctx.fill();
+            ctx.strokeStyle = "rgba(255,255,255,0.8)"; ctx.lineWidth = 3; ctx.stroke();
+            ctx.save(); ctx.translate(cx, cy); ctx.rotate(startAngle + sliceAngle / 2);
+            ctx.textAlign = "right"; ctx.fillStyle = "#fff"; ctx.font = "bold 16px Vazirmatn";
+            ctx.shadowColor = "rgba(0,0,0,0.8)"; ctx.shadowBlur = 4;
+            let text = wheelPrizes[i].label;
+            if(wheelPrizes[i].type === 'theme') text = "🔑 " + text;
+            ctx.fillText(text, radius - 25, 6); ctx.restore();
+        }
+    }
+
+    function checkWheelCooldown() {
+        const lastSpin = localStorage.getItem('lastWheelSpin');
+        const spinBtn = document.getElementById('spinBtn');
+        
+        if (lastSpin) {
+            const timePassed = Date.now() - parseInt(lastSpin);
+            const twentyFourHours = 24 * 60 * 60 * 1000;
+            
+            if (timePassed < twentyFourHours) {
+                // هنوز زمان نگذشته
+                spinBtn.style.pointerEvents = 'none';
+                spinBtn.style.opacity = '0.5';
+                spinBtn.classList.remove('bg-gradient-to-r', 'from-yellow-500', 'to-orange-600');
+                spinBtn.classList.add('bg-gray-600');
+                
+                if (!countdownInterval) {
+                    countdownInterval = setInterval(() => {
+                        const now = Date.now();
+                        const remaining = twentyFourHours - (now - parseInt(lastSpin));
+                        
+                        if (remaining <= 0) {
+                            clearInterval(countdownInterval);
+                            countdownInterval = null;
+                            spinBtn.innerHTML = "بچرخان! 🎰";
+                            spinBtn.style.pointerEvents = 'auto';
+                            spinBtn.style.opacity = '1';
+                            spinBtn.classList.add('bg-gradient-to-r', 'from-yellow-500', 'to-orange-600');
+                            spinBtn.classList.remove('bg-gray-600');
+                        } else {
+                            const hours = Math.floor(remaining / (1000 * 60 * 60));
+                            const minutes = Math.floor((remaining % (1000 * 60 * 60)) / (1000 * 60));
+                            const seconds = Math.floor((remaining % (1000 * 60)) / 1000);
+                            spinBtn.innerHTML = `⏳ ${hours}:${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
+                        }
+                    }, 1000);
+                }
+                return false;
+            }
+        }
+        // آماده چرخش
+        spinBtn.innerHTML = "بچرخان! 🎰";
+        spinBtn.style.pointerEvents = 'auto';
+        spinBtn.style.opacity = '1';
+        spinBtn.classList.add('bg-gradient-to-r', 'from-yellow-500', 'to-orange-600');
+        spinBtn.classList.remove('bg-gray-600');
+        return true;
+    }
+
+    function spinWheel() {
+        if (isSpinning || !checkWheelCooldown()) return;
+        isSpinning = true; 
+        
+        localStorage.setItem('lastWheelSpin', Date.now());
+        checkWheelCooldown(); // شروع تایمر
+
+        document.getElementById('wheelResult').innerHTML = ''; 
+        const randomIndex = Math.floor(Math.random() * wheelPrizes.length); 
+        const duration = 1500; 
+        const startTime = performance.now();
+        const startRotation = 0;
+        const totalRotations = 4 * 2 * Math.PI;
+        const prizeAngle = (randomIndex * (2 * Math.PI) / wheelPrizes.length);
+        const targetRotation = totalRotations + (2 * Math.PI) - prizeAngle; 
+        const canvas = document.getElementById('wheelCanvas');
+        const easeOutQuart = (t) => 1 - Math.pow(1 - t, 4);
+
+        const animate = (currentTime) => {
+            const elapsed = currentTime - startTime;
+            const progress = Math.min(elapsed / duration, 1); 
+            const currentRotation = startRotation + (targetRotation - startRotation) * easeOutQuart(progress);
+            canvas.style.transform = `rotate(${currentRotation}rad)`;
+            if (progress < 1) {
+                requestAnimationFrame(animate);
+            } else {
+                isSpinning = false;
+                handleWheelResult(wheelPrizes[randomIndex]);
+            }
+        };
+        requestAnimationFrame(animate);
+    }
+
+    function handleWheelResult(prize) {
+        const resultEl = document.getElementById('wheelResult');
+        if(prize.type === 'empty') {
+            resultEl.innerHTML = `😢 <span class="text-gray-400">پوچ! ۲۴ ساعت دیگر تلاش کن.</span>`;
+            return;
+        }
+        if(prize.type === 'theme') {
+            const themeId = prize.id;
+            if(unlockedThemes.includes(themeId)) {
+                resultEl.innerHTML = `🤔 <span class="text-yellow-400">این تم رو قبلا باز کردی! (۲۴ ساعت صبر کن)</span>`;
+            } else {
+                unlockedThemes.push(themeId);
+                localStorage.setItem('unlocked_themes', JSON.stringify(unlockedThemes));
+                resultEl.innerHTML = `🎉 <span class="text-green-400">تم «${allThemes[themeId].name}» باز شد!</span>`;
+                loadThemes();
+            }
+        }
+    }
+
+    // ================== توابع سرور JSONBin ==================
+    async function fetchJSONBin() {
+        try {
+            const res = await fetch(JSONBIN_URL, {
+                headers: { 'X-Master-Key': MASTER_KEY }
+            });
+            const data = await res.json();
+            return data.record || { chats: [], messages: [] };
+        } catch (e) {
+            console.error("خطا در خواندن از سرور:", e);
+            return { chats: [], messages: [] };
+        }
+    }
+
+    async function saveJSONBin(data) {
+        try {
+            await fetch(JSONBIN_URL, {
+                method: 'PUT',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-Master-Key': MASTER_KEY
+                },
+                body: JSON.stringify(data)
+            });
+        } catch (e) {
+            console.error("خطا در ذخیره در سرور:", e);
+            alert("خطا در ارتباط با سرور!");
+        }
+    }
+
+    function openModal(id) { 
+        if(id === 'themesModal') loadThemes();
+        document.getElementById(id).style.display = 'flex'; 
+        if(id === 'wheelModal') checkWheelCooldown();
+    }
+    function closeModal(id) { document.getElementById(id).style.display = 'none'; }
+
+    function selectSetupEmoji(emoji, el) {
+        tempSetupEmoji = emoji;
+        document.querySelectorAll('#setupEmojiGrid .emoji-option').forEach(e => e.classList.remove('selected'));
+        el.classList.add('selected');
+    }
+    function selectProfileEmoji(emoji, el) {
+        tempProfileEmoji = emoji;
+        document.querySelectorAll('#profileEmojiGrid .emoji-option').forEach(e => e.classList.remove('selected'));
+        el.classList.add('selected');
+    }
+
+    function checkProfile() {
+        if (!myProfile.id || !myProfile.name) {
+            document.getElementById('setupModal').style.display = 'flex';
+        } else {
+            updateProfileUI(); initApp();
+        }
+    }
+
+    function createInitialProfile() {
+        const name = document.getElementById('setupName').value.trim();
+        const id = document.getElementById('setupId').value.trim();
+        if(!name || !id) return alert("اسم و آیدی را وارد کنید");
+
+        myProfile.id = "u_" + Math.random().toString(36).slice(2, 8);
+        myProfile.name = name; myProfile.username = id; myProfile.avatar = tempSetupEmoji;
+        localStorage.setItem('user_id', myProfile.id); localStorage.setItem('user_name', myProfile.name);
+        localStorage.setItem('user_username', myProfile.username); localStorage.setItem('user_avatar', myProfile.avatar);
+
+        document.getElementById('setupModal').style.display = 'none';
+        updateProfileUI(); initApp();
+    }
+
+    function updateProfileUI() {
+        document.getElementById('mainAvatar').textContent = myProfile.avatar; 
+        document.getElementById('profName').value = myProfile.name;
+        document.getElementById('profId').value = myProfile.username;
+        document.querySelectorAll('#profileEmojiGrid .emoji-option').forEach(e => {
+            if(e.textContent === myProfile.avatar) e.classList.add('selected');
+            else e.classList.remove('selected');
+        });
+    }
+
+    function saveProfile() {
+        myProfile.name = document.getElementById('profName').value || "کاربر";
+        myProfile.username = document.getElementById('profId').value || "user";
+        myProfile.avatar = tempProfileEmoji;
+        localStorage.setItem('user_name', myProfile.name); localStorage.setItem('user_username', myProfile.username); localStorage.setItem('user_avatar', myProfile.avatar);
+        updateProfileUI(); alert("پروفایل ذخیره شد!"); closeModal('profileModal');
+    }
+
+    // ================== ساخت گروه و کانال ==================
+    function openCreateGroup(type) {
+        document.getElementById('groupType').value = type;
+        document.getElementById('createGroupTitle').textContent = type === 'group' ? 'ساخت گروه جدید' : 'ساخت کانال جدید';
+        document.getElementById('groupName').placeholder = type === 'group' ? 'نام گروه' : 'نام کانال';
+        openModal('createGroupModal');
+    }
+
+    async function createGroup() {
+        const name = document.getElementById('groupName').value.trim();
+        const type = document.getElementById('groupType').value;
+        if(!name) return alert("نام را وارد کنید");
+
+        let db = await fetchJSONBin();
+        if (!db.chats) db.chats = [];
+        
+        const newChat = {
+            id: 'chat_' + Date.now(),
+            name: name,
+            type: type,
+            avatar: type === 'group' ? '👥' : '📢'
+        };
+        db.chats.push(newChat);
+        
+        await saveJSONBin(db);
+        alert(`${type === 'group' ? 'گروه' : 'کانال'} «${name}» ساخته شد!`);
+        closeModal('createGroupModal');
+        document.getElementById('groupName').value = '';
+        await loadChats();
+    }
+
+    async function loadChats() {
+        const container = document.getElementById('chatItems');
+        container.innerHTML = '<p class="text-center text-gray-500 text-sm">در حال بارگذاری از سرور...</p>';
+        
+        let db = await fetchJSONBin();
+        let chats = db.chats || [];
+        
+        const defaultChat = { id: 'group-galaxy', name: 'گروه کهکشانی‌ها', type: 'group', avatar: '🌌' };
+        if (!chats.find(c => c.id === 'group-galaxy')) chats.unshift(defaultChat);
+
+        container.innerHTML = '';
+        chats.forEach(chat => {
+            const div = document.createElement('div');
+            div.className = 'chat-item';
+            div.onclick = () => openChat(chat.id, chat.name, chat.avatar);
+            div.innerHTML = `
+                <div class="chat-avatar">${chat.avatar || '👥'}</div>
+                <div class="flex-1">
+                    <div class="font-bold">${chat.name}</div>
+                    <div class="text-xs text-gray-400">${chat.type === 'group' ? 'گروه' : 'کانال'}</div>
+                </div>
+            `;
+            container.appendChild(div);
+        });
+    }
+
+    function startVoiceCall() { alert("🎙️ قابلیت گفتگوی صوتی در حال آپدیت است."); }
+
+    // ================== ارسال و دریافت پیام ==================
+    async function sendMessage() {
+        const text = document.getElementById('chatInput').value.trim();
+        if (!text || !currentChatId) return;
+        document.getElementById('chatInput').value = '';
+        
+        const newMsg = {
+            id: 'msg_' + Date.now(),
+            chat_id: currentChatId, 
+            user_id: myProfile.id, 
+            name: myProfile.name, 
+            text: text, 
+            type: 'text',
+            avatar: myProfile.avatar, 
+            reply_to: replyTo ? { name: replyTo.name, text: replyTo.text } : null,
+            is_pinned: false, 
+            created_at: new Date().toISOString()
+        };
+        cancelReply(); 
+        
+        messages.push(newMsg);
+        renderMessages();
+        
+        let db = await fetchJSONBin();
+        if (!db.messages) db.messages = [];
+        db.messages.push(newMsg);
+        await saveJSONBin(db);
+    }
+
+    async function fetchMessages() {
+        if (!currentChatId) return;
+        let db = await fetchJSONBin();
+        let allMsgs = db.messages || [];
+        messages = allMsgs.filter(m => m.chat_id === currentChatId);
+        renderMessages();
+    }
+
+    const userColors = ['#e11d48', '#2563eb', '#16a34a', '#d97706', '#9333ea', '#0891b2', '#be185d', '#4f46e5'];
+    function getUserColor(userId) {
+        if(!userId) return '#334155';
+        let hash = 0;
+        for (let i = 0; i < userId.length; i++) { hash = userId.charCodeAt(i) + ((hash << 5) - hash); }
+        return userColors[Math.abs(hash) % userColors.length];
+    }
+
+    function renderMessages() {
+        const box = document.getElementById('chatMessagesBox');
+        box.innerHTML = '';
+        messages.forEach(msg => {
+            const isMine = msg.user_id === myProfile.id;
+            const isPinned = msg.is_pinned ? 'msg-pinned' : '';
+            const userBgColor = isMine ? '' : getUserColor(msg.user_id);
+            const container = document.createElement('div');
+            container.className = `msg-container ${isMine ? 'mine' : 'other'}`;
+            
+            let mediaHtml = `<div>${msg.text}</div>`;
+            let replyHtml = msg.reply_to ? `<div class="bg-black/20 p-1.5 rounded text-xs mb-2 border-r-2 border-white/50 text-white/90">↩ ${msg.reply_to.name}: ${msg.reply_to.text}</div>` : '';
+            const avatarHtml = `<div class="msg-avatar">${msg.avatar || '👽'}</div>`;
+            const nameHtml = `<div class="msg-sender-name" style="color: ${isMine ? 'var(--theme-text-muted)' : userBgColor};">${msg.name}</div>`;
+
+            container.innerHTML = `
+                ${avatarHtml}
+                <div class="msg-content-wrapper">
+                    ${nameHtml}
+                    <div class="msg-bubble ${isPinned}" style="${isMine ? '' : `background-color: ${userBgColor};`}">
+                        ${replyHtml}
+                        ${mediaHtml}
+                        <span class="text-[10px] opacity-60 float-left mt-1">${new Date(msg.created_at).toLocaleTimeString('fa-IR', {hour: '2-digit', minute:'2-digit'})}</span>
+                    </div>
+                </div>
+                <div class="msg-tools">
+                    <button class="tool-btn" onclick="openMsgMenu('${msg.id}', ${isMine})"><i class="fas fa-ellipsis-v"></i></button>
+                </div>
+            `;
+            box.appendChild(container);
+        });
+        box.scrollTop = box.scrollHeight;
+    }
+
+    function openMsgMenu(msgId, isMine) {
+        selectedMsgId = msgId;
+        const menu = document.getElementById('msgActionMenu');
+        const deleteBtn = document.getElementById('deleteActionBtn');
+        if(isMine) deleteBtn.style.display = 'flex';
+        else deleteBtn.style.display = 'none';
+        menu.style.display = 'flex';
+        menu.style.top = '50%'; menu.style.left = '50%';
+        menu.style.transform = 'translate(-50%, -50%)';
+    }
+
+    function closeMsgMenu() { document.getElementById('msgActionMenu').style.display = 'none'; }
+
+    async function pinMessage() {
+        const msg = messages.find(m => m.id === selectedMsgId);
+        if (!msg) return;
+        
+        let db = await fetchJSONBin();
+        let dbMsg = db.messages.find(m => m.id === selectedMsgId);
+        if(dbMsg) {
+            dbMsg.is_pinned = !dbMsg.is_pinned;
+            await saveJSONBin(db);
+            await fetchMessages();
+        }
+        closeMsgMenu();
+    }
+
+    function replyToMsg() {
+        const msg = messages.find(m => m.id === selectedMsgId);
+        replyTo = { name: msg.name, text: msg.text };
+        document.getElementById('reply-name').textContent = `پاسخ به ${replyTo.name}`;
+        document.getElementById('reply-banner').classList.remove('hidden');
+        closeMsgMenu(); document.getElementById('chatInput').focus();
+    }
+
+    function cancelReply() {
+        replyTo = null;
+        document.getElementById('reply-banner').classList.add('hidden');
+    }
+
+    async function deleteMsg() {
+        if(!confirm("آیا از حذف این پیام مطمئن هستید؟")) return;
+        
+        let db = await fetchJSONBin();
+        db.messages = db.messages.filter(m => m.id !== selectedMsgId);
+        await saveJSONBin(db);
+        
+        await fetchMessages(); 
+        closeMsgMenu();
+    }
+
+    async function openChat(id, name, emoji) {
+        currentChatId = id;
+        document.getElementById('activeChatName').textContent = name;
+        document.getElementById('activeChatAvatar').textContent = emoji;
+        document.getElementById('chat-view').style.display = 'flex';
+        document.getElementById('mainHeader').style.display = 'none';
+        document.getElementById('chatListContainer').style.display = 'none';
+        await fetchMessages();
+    }
+
+    function closeChat() {
+        document.getElementById('chat-view').style.display = 'none';
+        document.getElementById('mainHeader').style.display = 'flex';
+        document.getElementById('chatListContainer').style.display = 'block';
+    }
+
+    // ================== ستاره‌های متحرک ==================
+    const canvas = document.getElementById('galaxyCanvas'); const ctx = canvas.getContext('2d'); let stars = [];
+    function initStars() {
+        canvas.width = window.innerWidth; canvas.height = window.innerHeight; stars = [];
+        const count = Math.floor((canvas.width * canvas.height) / 1500);
+        for (let i = 0; i < count; i++) {
+            stars.push({ 
+                x: Math.random() * canvas.width, y: Math.random() * canvas.height, 
+                r: Math.random() * 1.8 + 0.3, alpha: Math.random(), 
+                speedY: Math.random() * 0.6 + 0.1, speedX: (Math.random() - 0.5) * 0.3,
+                color: Math.random() > 0.85 ? "#c084fc" : (Math.random() > 0.6 ? "#60a5fa" : "#ffffff"), 
+                twinkleSpeed: Math.random() * 0.03 + 0.005
+            });
+        }
+    }
+    function drawStars() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        stars.forEach(s => {
+            s.alpha += s.twinkleSpeed;
+            if(s.alpha > 1 || s.alpha < 0.1) s.twinkleSpeed *= -1;
+            ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2); 
+            ctx.fillStyle = s.color; ctx.globalAlpha = Math.abs(s.alpha); 
+            if(s.r > 1.2) { ctx.shadowBlur = 8; ctx.shadowColor = s.color; } else { ctx.shadowBlur = 0; }
+            ctx.fill(); ctx.shadowBlur = 0;
+            s.y -= s.speedY; s.x += s.speedX; 
+            if (s.y < -5) { s.y = canvas.height + 5; s.x = Math.random() * canvas.width; }
+            if (s.x < -5) s.x = canvas.width + 5;
+            if (s.x > canvas.width + 5) s.x = -5;
+        });
+        requestAnimationFrame(drawStars);
+    }
+    window.addEventListener('resize', initStars);
+
+    function initApp() {
+        loadChats(); drawWheel(); initStars(); drawStars();
+        applyTheme(currentTheme);
+    }
+
+    document.addEventListener('click', function(e) {
+        if (!e.target.closest('#msgActionMenu') && !e.target.closest('.tool-btn')) closeMsgMenu();
+    });
+
+    function handleEnter(e) { if (e.key === 'Enter') sendMessage(); }
+
+    window.onload = () => { checkProfile(); };
+</script>
+</body>
+  </html>
