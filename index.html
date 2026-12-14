@@ -114,6 +114,21 @@
 <div class="nebula-layer"></div>
 <canvas id="galaxyCanvas"></canvas>
 
+
+<!-- ورود و ثبت‌نام -->
+<div id="authModal" class="modal-overlay" style="display:flex; z-index:600;">
+  <div class="modal-content">
+    <div class="text-4xl text-center mb-3">🌌</div>
+    <h2 class="text-xl font-bold text-center mb-2">ورود به کهکشان چت</h2>
+    <p class="text-xs text-gray-400 text-center mb-4">برای ادامه وارد حساب شو یا حساب جدید بساز.</p>
+    <input id="authUsername" type="text" autocomplete="username" placeholder="نام کاربری انگلیسی (بدون @)" class="w-full bg-slate-800 text-white rounded-xl p-3 mb-3 border border-slate-700 outline-none text-left" dir="ltr">
+    <input id="authPassword" type="password" autocomplete="current-password" placeholder="رمز عبور (حداقل ۱۰ نویسه)" class="w-full bg-slate-800 text-white rounded-xl p-3 mb-3 border border-slate-700 outline-none text-left" dir="ltr">
+    <button id="authSubmitBtn" onclick="submitAuth('login')" class="w-full bg-indigo-600 text-white py-3 rounded-xl font-bold mb-2">ورود</button>
+    <button onclick="submitAuth('register')" class="w-full bg-purple-700 text-white py-3 rounded-xl font-bold">ساخت حساب جدید</button>
+    <p id="authStatus" class="text-sm text-center mt-3 text-gray-300" role="status"></p>
+  </div>
+</div>
+
 <!-- مودال ساخت پروفایل (اولین ورود) -->
 <div id="setupModal">
     <div class="setup-content">
@@ -269,9 +284,9 @@
 </div>
 
 <script>
-    // ==================== تنظیمات JSONBin ====================
-    const JSONBIN_URL = "https://api.jsonbin.io/v3/b/6b1e42f175de94618d56b3d3";
-    const MASTER_KEY = "$2a$10$MMlA1dxQ5Ts2YnO8hEgRze4n12AqdbkwDcqL7.t27KDdj0d2XRIbm";
+    // احراز هویت از طریق Cloudflare Worker؛ هیچ کلید محرمانه‌ای در فایل عمومی نیست.
+    const API_BASE = "https://galaxy-chat-api.s90138245.workers.dev";
+    let authToken = sessionStorage.getItem("galaxy_auth_token") || "";
 
     let myProfile = {
         id: localStorage.getItem('user_id') || "",
@@ -472,33 +487,115 @@
         }
     }
 
-    // ================== توابع سرور JSONBin ==================
+    // فعلاً چت‌ها و پیام‌ها فقط روی همین دستگاه ذخیره می‌شوند.
+    // API سرور در حال حاضر فقط ثبت‌نام/ورود را دارد؛ همگام‌سازی چت‌ها بعداً اضافه می‌شود.
+    const LOCAL_DB_KEY = "galaxy_local_demo_db";
     async function fetchJSONBin() {
         try {
-            const res = await fetch(JSONBIN_URL, {
-                headers: { 'X-Master-Key': MASTER_KEY }
-            });
-            const data = await res.json();
-            return data.record || { chats: [], messages: [] };
-        } catch (e) {
-            console.error("خطا در خواندن از سرور:", e);
+            return JSON.parse(localStorage.getItem(LOCAL_DB_KEY) || '{"chats":[],"messages":[]}');
+        } catch {
             return { chats: [], messages: [] };
         }
     }
 
     async function saveJSONBin(data) {
+        localStorage.setItem(LOCAL_DB_KEY, JSON.stringify(data));
+    }
+
+    async function apiRequest(path, method = "GET", body = null) {
+        const headers = { "Content-Type": "application/json" };
+        if (authToken) headers.Authorization = `Bearer ${authToken}`;
+        const response = await fetch(`${API_BASE}${path}`, {
+            method,
+            headers,
+            body: body ? JSON.stringify(body) : null
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(data.error || `خطای سرور (${response.status})`);
+        return data;
+    }
+
+    async function submitAuth(mode) {
+        const username = document.getElementById("authUsername").value.trim().toLowerCase();
+        const password = document.getElementById("authPassword").value;
+        const status = document.getElementById("authStatus");
+        const button = document.getElementById("authSubmitBtn");
+
+        if (!/^[a-z0-9_]{3,20}$/.test(username)) {
+            status.textContent = "نام کاربری باید ۳ تا ۲۰ حرف انگلیسی، عدد یا _ باشد.";
+            return;
+        }
+        if (password.length < 10 || password.length > 128) {
+            status.textContent = "رمز عبور باید بین ۱۰ تا ۱۲۸ نویسه باشد.";
+            return;
+        }
+
+        button.disabled = true;
+        status.textContent = "در حال ارتباط با سرور...";
         try {
-            await fetch(JSONBIN_URL, {
-                method: 'PUT',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-Master-Key': MASTER_KEY
-                },
-                body: JSON.stringify(data)
-            });
-        } catch (e) {
-            console.error("خطا در ذخیره در سرور:", e);
-            alert("خطا در ارتباط با سرور!");
+            const result = await apiRequest(
+                mode === "register" ? "/auth/register" : "/auth/login",
+                "POST",
+                { username, password }
+            );
+            authToken = result.token;
+            sessionStorage.setItem("galaxy_auth_token", authToken);
+
+            myProfile.id = result.user.id;
+            myProfile.username = "@" + result.user.username;
+            if (!myProfile.name || localStorage.getItem("auth_user_id") !== result.user.id) {
+                myProfile.name = result.user.username;
+                myProfile.avatar = "👽";
+            }
+            localStorage.setItem("auth_user_id", result.user.id);
+            localStorage.setItem("user_id", myProfile.id);
+            localStorage.setItem("user_name", myProfile.name);
+            localStorage.setItem("user_username", myProfile.username);
+            localStorage.setItem("user_avatar", myProfile.avatar);
+
+            document.getElementById("authModal").style.display = "none";
+            document.getElementById("setupName").value = myProfile.name;
+            document.getElementById("setupId").value = myProfile.username;
+            document.getElementById("setupModal").style.display = "flex";
+            status.textContent = "";
+        } catch (error) {
+            status.textContent = error.message || "ارتباط با سرور برقرار نشد.";
+        } finally {
+            button.disabled = false;
+        }
+    }
+
+    async function restoreSession() {
+        if (!authToken) {
+            document.getElementById("authModal").style.display = "flex";
+            return;
+        }
+        try {
+            const result = await apiRequest("/auth/me");
+            myProfile.id = result.user.id;
+            myProfile.username = "@" + result.user.username;
+            if (localStorage.getItem("auth_user_id") !== result.user.id) {
+                myProfile.name = result.user.username;
+                myProfile.avatar = "👽";
+            }
+            localStorage.setItem("auth_user_id", result.user.id);
+            localStorage.setItem("user_id", myProfile.id);
+            localStorage.setItem("user_username", myProfile.username);
+            if (!myProfile.name) myProfile.name = result.user.username;
+
+            if (!localStorage.getItem("user_name")) {
+                document.getElementById("setupName").value = myProfile.name;
+                document.getElementById("setupId").value = myProfile.username;
+                document.getElementById("setupModal").style.display = "flex";
+            } else {
+                updateProfileUI();
+                initApp();
+            }
+        } catch (error) {
+            authToken = "";
+            sessionStorage.removeItem("galaxy_auth_token");
+            document.getElementById("authModal").style.display = "flex";
+            document.getElementById("authStatus").textContent = "نشست قبلی معتبر نیست؛ دوباره وارد شو.";
         }
     }
 
@@ -533,7 +630,7 @@
         const id = document.getElementById('setupId').value.trim();
         if(!name || !id) return alert("اسم و آیدی را وارد کنید");
 
-        myProfile.id = "u_" + Math.random().toString(36).slice(2, 8);
+        if (!authToken || !myProfile.id) return alert("ابتدا وارد حساب کاربری شو.");
         myProfile.name = name; myProfile.username = id; myProfile.avatar = tempSetupEmoji;
         localStorage.setItem('user_id', myProfile.id); localStorage.setItem('user_name', myProfile.name);
         localStorage.setItem('user_username', myProfile.username); localStorage.setItem('user_avatar', myProfile.avatar);
@@ -674,8 +771,11 @@
             const container = document.createElement('div');
             container.className = `msg-container ${isMine ? 'mine' : 'other'}`;
             
-            let mediaHtml = `<div>${msg.text}</div>`;
-            let replyHtml = msg.reply_to ? `<div class="bg-black/20 p-1.5 rounded text-xs mb-2 border-r-2 border-white/50 text-white/90">↩ ${msg.reply_to.name}: ${msg.reply_to.text}</div>` : '';
+            const escapeHTML = value => String(value ?? "").replace(/[&<>"']/g, ch => ({
+                "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+            }[ch]));
+            let mediaHtml = `<div>${escapeHTML(msg.text)}</div>`;
+            let replyHtml = msg.reply_to ? `<div class="bg-black/20 p-1.5 rounded text-xs mb-2 border-r-2 border-white/50 text-white/90">↩ ${escapeHTML(msg.reply_to.name)}: ${escapeHTML(msg.reply_to.text)}</div>` : '';
             const avatarHtml = `<div class="msg-avatar">${msg.avatar || '👽'}</div>`;
             const nameHtml = `<div class="msg-sender-name" style="color: ${isMine ? 'var(--theme-text-muted)' : userBgColor};">${msg.name}</div>`;
 
@@ -809,7 +909,7 @@
 
     function handleEnter(e) { if (e.key === 'Enter') sendMessage(); }
 
-    window.onload = () => { checkProfile(); };
+    window.onload = () => { restoreSession(); };
 </script>
 </body>
   </html>
