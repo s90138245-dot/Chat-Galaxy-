@@ -511,7 +511,12 @@
             body: body ? JSON.stringify(body) : null
         });
         const data = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(data.error || `خطای سرور (${response.status})`);
+        if (!response.ok) {
+            const message = [data.error, data.detail, `HTTP ${response.status}`]
+                .filter(Boolean)
+                .join(" — ");
+            throw new Error(message || "درخواست به سرور ناموفق بود.");
+        }
         return data;
     }
 
