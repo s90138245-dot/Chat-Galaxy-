@@ -36,7 +36,15 @@ export default {
         }
       };
 
-      if (request.method === "PUT") {
+      if (!binId || !masterKey) {
+  return Response.json({
+    binIdExists: Boolean(binId),
+    masterKeyExists: Boolean(masterKey)
+  }, {
+    status: 500,
+    headers: corsHeaders
+  });
+      }
         options.headers["Content-Type"] = "application/json";
         options.body = await request.text();
       }
