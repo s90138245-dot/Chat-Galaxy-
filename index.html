@@ -127,7 +127,13 @@
     <input id="authUsername" type="text" autocomplete="username" placeholder="نام کاربری انگلیسی (بدون @)" class="w-full bg-slate-800 text-white rounded-xl p-3 mb-3 border border-slate-700 outline-none text-left" dir="ltr">
     <input id="authPassword" type="password" autocomplete="current-password" placeholder="رمز عبور (حداقل ۱۰ نویسه)" class="w-full bg-slate-800 text-white rounded-xl p-3 mb-3 border border-slate-700 outline-none text-left" dir="ltr">
     <button id="authSubmitBtn" onclick="submitAuth('login')" class="w-full bg-indigo-600 text-white py-3 rounded-xl font-bold mb-2">ورود</button>
-    <button onclick="submitAuth('register')" class="w-full bg-purple-700 text-white py-3 rounded-xl font-bold">ساخت حساب جدید</button>
+    <button onclick="submitAuth('register')" class="w-full bg-purple-700 text-white py-3 rounded-xl font-bold mb-3">ساخت حساب کاربری</button>
+    <div class="border-t border-slate-600 pt-3 mt-2">
+      <p class="text-sm font-bold text-amber-300 text-center mb-2">ساخت حساب مالک اصلی</p>
+      <input id="ownerRegKey" type="password" autocomplete="off" placeholder="کلید اصلی مالک" class="w-full bg-slate-800 text-white rounded-xl p-3 mb-2 border border-amber-500/50 outline-none text-left" dir="ltr">
+      <button id="ownerRegBtn" onclick="registerOwnerAccount()" class="w-full bg-amber-600 text-white py-3 rounded-xl font-bold">ساخت حساب و ورود به پنل مالک</button>
+      <p class="text-[11px] text-gray-400 text-center mt-2">این کلید فقط برای تعیین اولین مالک سایت قابل استفاده است.</p>
+    </div>
     <p id="authStatus" class="text-sm text-center mt-3 text-gray-300" role="status"></p>
   </div>
 </div>
@@ -190,7 +196,8 @@
         <input type="text" id="profId" placeholder="آیدی (مثلاً @ali)" class="w-full bg-slate-800 text-white rounded-xl p-3 mb-3 border border-slate-700 outline-none" dir="ltr">
         
         <button onclick="saveProfile()" class="w-full bg-indigo-600 text-white py-3 rounded-xl font-bold hover:bg-indigo-700 transition">ذخیره</button>
-        <button onclick="claimOwnerRole()" class="w-full mt-3 bg-amber-600 text-white py-3 rounded-xl font-bold">فعال‌سازی مالک با کلید</button>
+        <button id="ownerClaimBtn" onclick="claimOwnerRole()" style="display:none" class="w-full mt-3 bg-amber-600 text-white py-3 rounded-xl font-bold">راه‌اندازی مالک با کلید اصلی</button>
+        <div id="ownerClaimStatus" class="text-xs text-center text-gray-300 mt-2"></div>
         <button onclick="closeModal('profileModal')" class="w-full mt-2 text-gray-400 text-sm">لغو</button>
     </div>
 </div>
@@ -244,7 +251,6 @@
     </div>
     <div id="ownerReportsStatus" class="text-sm text-center text-gray-300 mb-2"></div>
     <div id="ownerReportsList" class="space-y-2"></div>
-    <button onclick="claimOwnerRole()" class="w-full mt-3 bg-amber-700 text-white py-2 rounded-xl">فعال‌سازی مالک با کلید</button>
     <button onclick="closeModal('ownerPanelModal')" class="w-full mt-3 text-gray-400 text-sm">بستن</button>
   </div>
 </div>
@@ -538,19 +544,45 @@
     async function apiRequest(path, method = "GET", body = null) {
         const headers = { "Content-Type": "application/json" };
         if (authToken) headers.Authorization = `Bearer ${authToken}`;
-        const response = await fetch(`${API_BASE}${path}`, {
-            method,
-            headers,
-            body: body ? JSON.stringify(body) : null
-        });
-        const data = await response.json().catch(() => ({}));
-        if (!response.ok) {
-            const message = [data.error, data.detail, `HTTP ${response.status}`]
-                .filter(Boolean)
-                .join(" — ");
-            throw new Error(message || "درخواست به سرور ناموفق بود.");
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 15000);
+        try {
+            const response = await fetch(`${API_BASE}${path}`, {
+                method, headers, signal: controller.signal,
+                body: body ? JSON.stringify(body) : null
+            });
+            const data = await response.json().catch(() => ({}));
+            if (!response.ok) {
+                const message = [data.error, data.detail, `HTTP ${response.status}`].filter(Boolean).join(" — ");
+                throw new Error(message || "درخواست به سرور ناموفق بود.");
+            }
+            return data;
+        } catch (error) {
+            if (error && error.name === "AbortError") throw new Error("پاسخ سرور بیش از ۱۵ ثانیه طول کشید. وضعیت Worker و JSONBin را بررسی کن.");
+            throw error;
+        } finally {
+            clearTimeout(timeoutId);
         }
-        return data;
+    }
+
+    async function refreshOwnerAccess() {
+        const claimBtn = document.getElementById("ownerClaimBtn");
+        const panelBtn = document.getElementById("ownerPanelBtn");
+        if (claimBtn) claimBtn.style.display = "none";
+        if (panelBtn) panelBtn.style.display = "none";
+        if (!authToken || !myProfile.id) return;
+        try {
+            const state = await apiRequest("/owner/status");
+            serverRole = state.is_owner === true ? "owner" : "user";
+            if (panelBtn) panelBtn.style.display = state.is_owner === true ? "flex" : "none";
+            if (claimBtn) claimBtn.style.display = state.claim_available === true && state.is_owner !== true ? "block" : "none";
+        } catch (error) {
+            serverRole = "user";
+            if (claimBtn) claimBtn.style.display = "none";
+            if (panelBtn) panelBtn.style.display = "none";
+            const status = document.getElementById("ownerClaimStatus");
+            if (status) status.textContent = "بررسی دسترسی مالک انجام نشد: " + error.message;
+        }
     }
 
     async function submitAuth(mode) {
@@ -580,8 +612,8 @@
             sessionStorage.setItem("galaxy_auth_token", authToken);
 
             myProfile.id = result.user.id;
-            serverRole = result.user.role || "user";
-            document.getElementById("ownerPanelBtn").style.display = serverRole === "owner" ? "flex" : "none";
+            serverRole = result.user.role === "owner" ? "owner" : "user";
+            document.getElementById("ownerPanelBtn").style.display = "none";
             myProfile.username = "@" + result.user.username;
             if (!myProfile.name || localStorage.getItem("auth_user_id") !== result.user.id) {
                 myProfile.name = result.user.username;
@@ -592,6 +624,7 @@
             localStorage.setItem("user_name", myProfile.name);
             localStorage.setItem("user_username", myProfile.username);
             localStorage.setItem("user_avatar", myProfile.avatar);
+            await refreshOwnerAccess();
 
             document.getElementById("authModal").style.display = "none";
             document.getElementById("setupName").value = myProfile.name;
@@ -605,6 +638,34 @@
         }
     }
 
+    async function registerOwnerAccount() {
+        const username = document.getElementById("authUsername").value.trim().toLowerCase();
+        const password = document.getElementById("authPassword").value;
+        const key = document.getElementById("ownerRegKey").value;
+        const status = document.getElementById("authStatus");
+        const button = document.getElementById("ownerRegBtn");
+        if (!/^[a-z0-9_]{3,20}$/.test(username)) { status.textContent = "نام کاربری باید ۳ تا ۲۰ حرف انگلیسی، عدد یا _ باشد."; return; }
+        if (password.length < 10 || password.length > 128) { status.textContent = "رمز عبور باید بین ۱۰ تا ۱۲۸ نویسه باشد."; return; }
+        if (!key) { status.textContent = "کلید مالک را وارد کنید."; return; }
+        button.disabled = true; status.textContent = "در حال بررسی کلید و ساخت حساب مالک...";
+        try {
+            const result = await apiRequest("/owner/register", "POST", { username, password, key });
+            if (!result.token || result.user?.role !== "owner") throw new Error("پاسخ سرور برای ساخت مالک معتبر نیست.");
+            authToken = result.token; sessionStorage.setItem("galaxy_auth_token", authToken);
+            myProfile.id = result.user.id; myProfile.username = "@" + result.user.username;
+            myProfile.name = result.user.username; myProfile.avatar = "👽"; serverRole = "owner";
+            localStorage.setItem("auth_user_id", result.user.id); localStorage.setItem("user_id", myProfile.id);
+            localStorage.setItem("user_name", myProfile.name); localStorage.setItem("user_username", myProfile.username); localStorage.setItem("user_avatar", myProfile.avatar);
+            document.getElementById("authModal").style.display = "none";
+            document.getElementById("setupName").value = myProfile.name; document.getElementById("setupId").value = myProfile.username;
+            document.getElementById("setupModal").style.display = "flex";
+            document.getElementById("ownerPanelBtn").style.display = "flex";
+            document.getElementById("ownerRegKey").value = "";
+            status.textContent = "حساب مالک ساخته شد.";
+        } catch (error) { status.textContent = error.message || "ساخت حساب مالک ناموفق بود."; }
+        finally { button.disabled = false; }
+    }
+
     async function restoreSession() {
         if (!authToken) {
             document.getElementById("authModal").style.display = "flex";
@@ -613,8 +674,8 @@
         try {
             const result = await apiRequest("/auth/me");
             myProfile.id = result.user.id;
-            serverRole = result.user.role || "user";
-            document.getElementById("ownerPanelBtn").style.display = serverRole === "owner" ? "flex" : "none";
+            serverRole = result.user.role === "owner" ? "owner" : "user";
+            document.getElementById("ownerPanelBtn").style.display = "none";
             myProfile.username = "@" + result.user.username;
             if (localStorage.getItem("auth_user_id") !== result.user.id) {
                 myProfile.name = result.user.username;
@@ -624,6 +685,7 @@
             localStorage.setItem("user_id", myProfile.id);
             localStorage.setItem("user_username", myProfile.username);
             if (!myProfile.name) myProfile.name = result.user.username;
+            await refreshOwnerAccess();
 
             if (!localStorage.getItem("user_name")) {
                 document.getElementById("setupName").value = myProfile.name;
@@ -908,30 +970,48 @@
     }
 
     async function claimOwnerRole() {
-        const key = prompt("کلید فعال‌سازی مالک را وارد کنید:");
-        if (!key) return;
-        const status = document.getElementById("ownerReportsStatus");
-        status.textContent = "در حال بررسی کلید...";
+        const claimBtn = document.getElementById("ownerClaimBtn");
+        const status = document.getElementById("ownerClaimStatus");
+        const key = prompt("کلید اصلی راه‌اندازی مالک را وارد کنید:");
+        if (key === null || key.length === 0) return;
+        if (claimBtn) claimBtn.disabled = true;
+        if (status) status.textContent = "در حال بررسی کلید در سرور...";
         try {
             const result = await apiRequest("/owner/claim", "POST", { key });
-            serverRole = result.role || "owner";
+            if (result.status !== "ok" || result.role !== "owner") throw new Error("سرور مالکیت را تأیید نکرد.");
+            const verified = await apiRequest("/auth/me");
+            if (verified?.user?.role !== "owner") throw new Error("نقش مالک در حساب تأیید نشد؛ دوباره وارد شو.");
+            serverRole = "owner";
             document.getElementById("ownerPanelBtn").style.display = "flex";
-            status.textContent = "نقش مالک فعال شد.";
+            if (claimBtn) claimBtn.style.display = "none";
+            if (status) status.textContent = "مالکیت با موفقیت در سرور تأیید شد.";
             closeModal("profileModal");
             openModal("ownerPanelModal");
             await loadOwnerReports();
         } catch (error) {
-            status.textContent = error.message;
+            if (status) status.textContent = "فعال‌سازی ناموفق: " + error.message;
+            else alert("فعال‌سازی ناموفق: " + error.message);
+        } finally {
+            if (claimBtn) claimBtn.disabled = false;
         }
     }
 
-    function openOwnerPanel() {
-        if (serverRole !== "owner") {
-            alert("دسترسی مالک ندارید.");
-            return;
+    async function openOwnerPanel() {
+        try {
+            const verified = await apiRequest("/auth/me");
+            serverRole = verified?.user?.role === "owner" ? "owner" : "user";
+            if (serverRole !== "owner") {
+                document.getElementById("ownerPanelBtn").style.display = "none";
+                alert("دسترسی مالک ندارید.");
+                return;
+            }
+            openModal("ownerPanelModal");
+            await loadOwnerReports();
+        } catch (error) {
+            serverRole = "user";
+            document.getElementById("ownerPanelBtn").style.display = "none";
+            alert("تأیید دسترسی مالک انجام نشد: " + error.message);
         }
-        openModal("ownerPanelModal");
-        loadOwnerReports();
     }
 
     async function loadOwnerReports() {
@@ -992,7 +1072,7 @@
         const status=document.getElementById('ownerReportsStatus'), list=document.getElementById('ownerReportsList'); status.textContent='در حال دریافت کاربران...'; list.innerHTML='';
         try { const d=await apiRequest('/owner/users'); const users=d.users||[]; status.textContent=users.length+' کاربر';
             users.forEach(u=>{ const card=document.createElement('div'); card.className='rounded-xl border border-slate-600 p-3 text-sm'; const label=document.createElement('div'); label.textContent=(u.username||u.id)+' · '+(u.role||'user')+' · '+(u.id||''); card.appendChild(label);
-                if(u.role!=='owner'){ const ban=document.createElement('button'); ban.className='mt-2 px-3 py-2 rounded-lg bg-rose-700 text-white'; ban.textContent=u.is_banned?'رفع مسدودی':'مسدودسازی'; ban.onclick=async()=>{const reason=prompt('دلیل اقدام (اختیاری):','نقض قوانین'); if(reason===null)return; try{await apiRequest('/owner/ban','POST',{user_id:u.id,reason,ban:!u.is_banned}); await loadOwnerUsers();}catch(e){alert('اقدام انجام نشد: '+e.message);}}; card.appendChild(ban); }
+                if(u.role!=='owner'){ const ban=document.createElement('button'); ban.className='mt-2 px-3 py-2 rounded-lg bg-rose-700 text-white'; ban.textContent=(Number(u.banned)===1 || u.banned===true)?'رفع مسدودی':'مسدودسازی'; ban.onclick=async()=>{const reason=prompt('دلیل اقدام (اختیاری):','نقض قوانین'); if(reason===null)return; try{await apiRequest('/owner/ban','POST',{user_id:u.id,reason,banned:!(Number(u.banned)===1 || u.banned===true)}); await loadOwnerUsers();}catch(e){alert('اقدام انجام نشد: '+e.message);}}; card.appendChild(ban); }
                 list.appendChild(card);
             }); if(!users.length) list.innerHTML='<div class="profile-empty">کاربری پیدا نشد.</div>';
         } catch(e){status.textContent='خطا: '+e.message;}
