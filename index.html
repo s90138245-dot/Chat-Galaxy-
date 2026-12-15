@@ -107,6 +107,9 @@
     .theme-btn { display: flex; justify-content: space-between; align-items: center; padding: 12px; border-radius: 12px; margin-bottom: 8px; background: rgba(128,128,128,0.1); border: 1px solid var(--theme-border); color: var(--theme-text); cursor: pointer; transition: 0.2s; }
     .theme-btn:hover { background: rgba(128,128,128,0.2); }
     .theme-btn.locked { opacity: 0.5; cursor: not-allowed; }
+
+    .msg-content-wrapper{max-width:82%;width:max-content}.msg-bubble{min-width:120px;max-width:100%;border:1px solid rgba(255,255,255,.28);color:#fff!important;overflow-wrap:anywhere}.msg-sender-name{font-size:12px;font-weight:900;margin:0 0 6px;padding:0 0 5px;border-bottom:1px solid #ffffff35}.msg-text{white-space:pre-wrap}.msg-time{font-size:10px;opacity:.72;text-align:left;margin-top:5px}.msg-reply-preview{font-size:11px;padding:5px 8px;margin-bottom:7px;border-right:3px solid #fff9;background:#0003;border-radius:7px;white-space:pre-wrap}.msg-bubble.msg-pinned{border:2px solid #facc15!important}.msg-tools{z-index:5}.chat-search{display:flex;align-items:center;gap:10px;padding:10px 13px;border:1px solid #a78bfa55;border-radius:14px;background:#0f172a99;margin-bottom:10px}.chat-search input{flex:1;background:transparent;color:#fff;outline:none;border:0;font:inherit}.chat-filters{display:flex;gap:7px;overflow-x:auto;margin-bottom:10px}.chat-filter{border:1px solid #a78bfa55;border-radius:20px;padding:6px 12px;background:#312e8170;color:#e2e8f0;font:inherit;font-size:11px}.chat-filter.active{background:#6366f1;color:white}.chat-item{align-items:center}.chat-item .chat-avatar{flex-shrink:0}.official-badge{display:inline-flex;margin-right:6px;padding:2px 7px;border-radius:20px;background:linear-gradient(120deg,#fde047,#d97706);color:#422006;font-size:10px;font-weight:900;box-shadow:0 0 12px #f59e0b88}
+
 </style>
 </head>
 <body>
@@ -159,9 +162,10 @@
 <!-- منوی پیام -->
 <div id="msgActionMenu">
     <button onclick="replyToMsg()"><i class="fas fa-reply"></i> پاسخ</button>
-    <button id="pinActionBtn" onclick="pinMessage()"><i class="fas fa-thumbtack"></i> سنجاق کردن</button>
+    <button id="editActionBtn" onclick="editMessage()"><i class="fas fa-pen"></i> ویرایش پیام</button>
+    <button id="pinActionBtn" onclick="pinMessage()"><i class="fas fa-thumbtack"></i> سنجاق / برداشتن سنجاق</button>
     <button onclick="reportSelectedMessage()"><i class="fas fa-flag"></i> گزارش پیام</button>
-    <button id="deleteActionBtn" class="danger" onclick="deleteMsg()"><i class="fas fa-trash"></i> حذف پیام</button>
+    <button id="deleteActionBtn" class="danger" onclick="deleteMsg()"><i class="fas fa-trash"></i> حذف برای همه</button>
 </div>
 
 <!-- مودال تنظیمات پروفایل -->
@@ -228,16 +232,20 @@
 
 <!-- پنل مالک و گزارش‌ها -->
 <div id="ownerPanelModal" class="modal-overlay">
-  <div class="modal-content" style="max-width:560px;max-height:85dvh;overflow:auto">
-    <h2 class="text-xl font-bold mb-3 text-center">پنل مالک | گزارش‌ها</h2>
-    <p class="text-xs text-gray-400 mb-3">این پنل فقط گزارش‌ها و شناسه‌های مرتبط را نشان می‌دهد و به پیام‌های خصوصی دسترسی ندارد.</p>
-    <div class="flex gap-2 mb-3">
-      <button onclick="loadOwnerReports()" class="flex-1 bg-indigo-600 text-white py-2 rounded-xl">بروزرسانی گزارش‌ها</button>
-      <button onclick="claimOwnerRole()" class="flex-1 bg-amber-600 text-white py-2 rounded-xl">فعال‌سازی مالک</button>
+  <div class="modal-content" style="max-width:620px;max-height:88dvh;overflow:auto">
+    <h2 class="text-xl font-bold mb-3 text-center">پنل مدیریت کهکشان</h2>
+    <div class="grid grid-cols-2 gap-2 mb-3">
+      <button onclick="loadOwnerReports()" class="bg-indigo-600 text-white py-2 rounded-xl">گزارش‌ها</button>
+      <button onclick="loadOwnerUsers()" class="bg-slate-700 text-white py-2 rounded-xl">کاربران</button>
+      <button onclick="loadOwnerChats()" class="bg-slate-700 text-white py-2 rounded-xl">گروه‌ها و کانال‌ها</button>
+      <button onclick="loadOwnerStats()" class="bg-slate-700 text-white py-2 rounded-xl">آمار سایت</button>
+      <button onclick="loadOwnerPinned()" class="bg-slate-700 text-white py-2 rounded-xl">پیام‌های سنجاق‌شده</button>
+      <button onclick="loadOwnerPermissions()" class="bg-slate-700 text-white py-2 rounded-xl">دسترسی‌ها</button>
     </div>
     <div id="ownerReportsStatus" class="text-sm text-center text-gray-300 mb-2"></div>
     <div id="ownerReportsList" class="space-y-2"></div>
-    <button onclick="closeModal('ownerPanelModal')" class="w-full mt-4 text-gray-400 text-sm">بستن</button>
+    <button onclick="claimOwnerRole()" class="w-full mt-3 bg-amber-700 text-white py-2 rounded-xl">فعال‌سازی مالک با کلید</button>
+    <button onclick="closeModal('ownerPanelModal')" class="w-full mt-3 text-gray-400 text-sm">بستن</button>
   </div>
 </div>
 
@@ -266,8 +274,9 @@
             <button onclick="openCreateGroup('group')" class="bg-indigo-600/80 text-white py-3 rounded-xl text-sm font-bold shadow-lg flex items-center justify-center gap-2 hover:bg-indigo-700 transition"><i class="fas fa-users"></i> گروه جدید</button>
             <button onclick="openCreateGroup('channel')" class="bg-purple-600/80 text-white py-3 rounded-xl text-sm font-bold shadow-lg flex items-center justify-center gap-2 hover:bg-purple-700 transition"><i class="fas fa-bullhorn"></i> کانال جدید</button>
         </div>
+        <div class="chat-search"><i class="fas fa-search"></i><input id="chatSearchInput" type="search" placeholder="جست‌وجوی گروه و کانال..." oninput="filterChatList()"></div>
+        <div class="chat-filters"><button class="chat-filter active" onclick="setChatFilter('all',this)">همه</button><button class="chat-filter" onclick="setChatFilter('group',this)">گروه‌ها</button><button class="chat-filter" onclick="setChatFilter('channel',this)">کانال‌ها</button></div>
         <button onclick="loadChats()" class="w-full bg-slate-700/50 text-white py-2 rounded-xl text-sm mb-4 hover:bg-slate-700 transition"><i class="fas fa-sync-alt"></i> بروزرسانی لیست</button>
-        
         <div id="chatItems"></div>
     </div>
 
@@ -314,7 +323,9 @@
         avatar: localStorage.getItem('user_avatar') || "👽"
     };
 
-    let currentChatId = ''; 
+    let currentChatId = '';
+    let currentChat = null;
+    let chatCache = [];
     let messages = [];
     let selectedMsgId = null;
     let replyTo = null;
@@ -506,19 +517,22 @@
         }
     }
 
-    // چت‌ها و پیام‌ها فعلاً فقط روی همین دستگاه ذخیره می‌شوند.
-    // گزارش‌ها از طریق Worker در D1 ثبت و در صورت تنظیم صحیح به JSONBin همگام می‌شوند.
-    const LOCAL_DB_KEY = "galaxy_local_demo_db";
+    // گروه‌ها و پیام‌ها از طریق Worker و JSONBin مشترک دریافت و ذخیره می‌شوند.
     async function fetchJSONBin() {
-        try {
-            return JSON.parse(localStorage.getItem(LOCAL_DB_KEY) || '{"chats":[],"messages":[]}');
-        } catch {
-            return { chats: [], messages: [] };
-        }
+        const result = await apiRequest('/chats');
+        chatCache = Array.isArray(result.chats) ? result.chats : [];
+        return { chats: chatCache, messages: [] };
     }
-
     async function saveJSONBin(data) {
-        localStorage.setItem(LOCAL_DB_KEY, JSON.stringify(data));
+        // ذخیره مستقیم کل JSON از مرورگر غیرفعال است؛ هر عملیات از API امن Worker انجام می‌شود.
+        return true;
+    }
+    function requireLogin() {
+        if (!authToken || !myProfile.id) { alert('ابتدا وارد حساب کاربری شوید.'); return false; }
+        return true;
+    }
+    function isChatManager(chat) {
+        return serverRole === 'owner' || (chat && (chat.owner_id === myProfile.id || (Array.isArray(chat.admin_ids) && chat.admin_ids.includes(myProfile.id))));
     }
 
     async function apiRequest(path, method = "GET", body = null) {
@@ -694,92 +708,89 @@
     }
 
     async function createGroup() {
+        if (!requireLogin()) return;
         const name = document.getElementById('groupName').value.trim();
         const type = document.getElementById('groupType').value;
-        if(!name) return alert("نام را وارد کنید");
-
-        let db = await fetchJSONBin();
-        if (!db.chats) db.chats = [];
-        
-        const newChat = {
-            id: 'chat_' + Date.now(),
-            name: name,
-            type: type,
-            avatar: type === 'group' ? '👥' : '📢'
-        };
-        db.chats.push(newChat);
-        
-        await saveJSONBin(db);
-        alert(`${type === 'group' ? 'گروه' : 'کانال'} «${name}» ساخته شد!`);
-        closeModal('createGroupModal');
-        document.getElementById('groupName').value = '';
-        await loadChats();
+        if (!name) return alert('نام گروه یا کانال را وارد کنید.');
+        try {
+            const result = await apiRequest('/chats', 'POST', { name, type, avatar: type === 'group' ? '👥' : '📢' });
+            closeModal('createGroupModal');
+            document.getElementById('groupName').value = '';
+            await loadChats();
+            const created = result.chat || result;
+            if (created.id) await openChat(created.id, created.name || name, created.avatar || (type === 'group' ? '👥' : '📢'));
+        } catch (e) { alert('ساخت گفتگو ناموفق بود: ' + e.message); }
     }
 
     async function loadChats() {
         const container = document.getElementById('chatItems');
-        container.innerHTML = '<p class="text-center text-gray-500 text-sm">در حال بارگذاری از سرور...</p>';
-        
-        let db = await fetchJSONBin();
-        let chats = db.chats || [];
-        
-        const defaultChat = { id: 'group-galaxy', name: 'گروه کهکشانی‌ها', type: 'group', avatar: '🌌' };
-        if (!chats.find(c => c.id === 'group-galaxy')) chats.unshift(defaultChat);
-
-        container.innerHTML = '';
-        chats.forEach(chat => {
-            const div = document.createElement('div');
-            div.className = 'chat-item';
-            div.onclick = () => openChat(chat.id, chat.name, chat.avatar);
-            div.innerHTML = `
-                <div class="chat-avatar">${chat.avatar || '👥'}</div>
-                <div class="flex-1">
-                    <div class="font-bold">${chat.name}</div>
-                    <div class="text-xs text-gray-400">${chat.type === 'group' ? 'گروه' : 'کانال'}</div>
-                </div>
-            `;
-            container.appendChild(div);
-        });
+        container.innerHTML = '<p class="text-center text-gray-400 text-sm">در حال دریافت فهرست مشترک...</p>';
+        try {
+            const result = await apiRequest('/chats');
+            chatCache = Array.isArray(result.chats) ? result.chats : [];
+            container.innerHTML = '';
+            const chats = chatCache.filter(c => c && c.type !== 'private');
+            if (!chats.length) { container.innerHTML = '<div class="profile-empty">هنوز گروه یا کانالی ساخته نشده است.</div>'; return; }
+            chats.forEach(chat => {
+                const div = document.createElement('div');
+                div.className = 'chat-item'; div.dataset.chatType = chat.type || 'group'; div.dataset.chatName = String(chat.name || '').toLocaleLowerCase('fa');
+                const avatar = document.createElement('div'); avatar.className = 'chat-avatar'; setAvatarContent(avatar, chat.avatar || (chat.type === 'channel' ? '📢' : '👥'));
+                const details = document.createElement('div'); details.className = 'flex-1 min-w-0';
+                const title = document.createElement('div'); title.className = 'chat-name'; title.textContent = chat.name || 'بدون نام';
+                if (chat.is_official) { const badge = document.createElement('span'); badge.className = 'official-badge'; badge.textContent = 'رسمی'; title.appendChild(badge); }
+                const sub = document.createElement('div'); sub.className = 'chat-kind'; sub.textContent = (chat.type === 'channel' ? 'کانال' : 'گروه') + ' · ' + (Array.isArray(chat.members) ? chat.members.length : Number(chat.member_count || 0)) + ' عضو';
+                details.append(title, sub);
+                const actions = document.createElement('div'); actions.className = 'flex flex-col gap-1';
+                const isMember = Array.isArray(chat.members) && chat.members.includes(myProfile.id);
+                if (!isMember && !isChatManager(chat)) {
+                    const join = document.createElement('button'); join.className = 'chat-filter active'; join.textContent = 'عضویت'; join.onclick = e => { e.stopPropagation(); joinChat(chat); }; actions.appendChild(join);
+                } else {
+                    const open = document.createElement('button'); open.className = 'chat-filter active'; open.textContent = 'باز کردن'; open.onclick = e => { e.stopPropagation(); openChat(chat.id, chat.name, chat.avatar); }; actions.appendChild(open);
+                }
+                if (isChatManager(chat)) { const edit = document.createElement('button'); edit.className = 'chat-filter'; edit.textContent = 'ویرایش'; edit.onclick = e => { e.stopPropagation(); editChat(chat); }; actions.appendChild(edit); }
+                div.append(avatar, details, actions); div.onclick = () => { if (isMember || isChatManager(chat)) openChat(chat.id, chat.name, chat.avatar); else joinChat(chat); }; container.appendChild(div);
+            });
+            filterChatList();
+        } catch (e) { container.innerHTML = '<div class="profile-empty">خطا در دریافت گروه‌ها: ' + escapeHTML(e.message) + '</div>'; }
+    }
+    let activeChatFilter = 'all';
+    function setChatFilter(type, button) { activeChatFilter = type; document.querySelectorAll('.chat-filter').forEach(x => x.classList.toggle('active', x === button)); filterChatList(); }
+    function filterChatList() {
+        const q = (document.getElementById('chatSearchInput')?.value || '').trim().toLocaleLowerCase('fa');
+        document.querySelectorAll('#chatItems .chat-item').forEach(item => { item.style.display = (activeChatFilter === 'all' || item.dataset.chatType === activeChatFilter) && (!q || (item.dataset.chatName || '').includes(q)) ? 'flex' : 'none'; });
+    }
+    async function editChat(chat) {
+        if (!chat || !isChatManager(chat)) return alert('اجازه ویرایش این گروه را ندارید.');
+        const name = prompt('نام جدید گروه یا کانال:', chat.name || ''); if (!name || !name.trim()) return;
+        const bio = prompt('توضیحات جدید (خالی = بدون تغییر):', chat.bio || '');
+        try { await apiRequest('/chats/' + encodeURIComponent(chat.id) + '/edit', 'POST', { name: name.trim(), bio: bio || chat.bio || '' }); await loadChats(); alert('اطلاعات گفتگو به‌روزرسانی شد.'); }
+        catch(e) { alert('ویرایش انجام نشد: ' + e.message); }
+    }
+    async function joinChat(chat) {
+        try { await apiRequest('/chats/' + encodeURIComponent(chat.id) + '/join', 'POST', {}); alert('عضویت ثبت شد.'); await loadChats(); }
+        catch(e) { alert('عضویت ناموفق بود: ' + e.message); }
     }
 
     function startVoiceCall() { alert("🎙️ قابلیت گفتگوی صوتی در حال آپدیت است."); }
 
     // ================== ارسال و دریافت پیام ==================
     async function sendMessage() {
-        const text = document.getElementById('chatInput').value.trim();
-        if (!text || !currentChatId) return;
-        document.getElementById('chatInput').value = '';
-        
-        const newMsg = {
-            id: 'msg_' + Date.now(),
-            chat_id: currentChatId, 
-            user_id: myProfile.id, 
-            name: myProfile.name, 
-            text: text, 
-            type: 'text',
-            avatar: myProfile.avatar, 
-            reply_to: replyTo ? { name: replyTo.name, text: replyTo.text } : null,
-            is_pinned: false, 
-            created_at: new Date().toISOString()
-        };
-        cancelReply(); 
-        
-        messages.push(newMsg);
-        renderMessages();
-        
-        let db = await fetchJSONBin();
-        if (!db.messages) db.messages = [];
-        db.messages.push(newMsg);
-        await saveJSONBin(db);
+        if (!requireLogin()) return;
+        const text = document.getElementById('chatInput').value.trim(); if (!text || !currentChatId) return;
+        const payload = { chat_id: currentChatId, text, name: myProfile.name, avatar: myProfile.avatar, reply_to: replyTo ? { name: replyTo.name, text: replyTo.text } : null };
+        try {
+            await apiRequest('/messages', 'POST', payload);
+            document.getElementById('chatInput').value = ''; cancelReply(); await fetchMessages();
+        } catch(e) { alert('ارسال پیام ناموفق بود: ' + e.message); }
     }
 
     async function fetchMessages() {
         if (!currentChatId) return;
-        let db = await fetchJSONBin();
-        let allMsgs = db.messages || [];
-        messages = allMsgs.filter(m => m.chat_id === currentChatId);
-        renderMessages();
+        try { const result = await apiRequest('/messages?chat_id=' + encodeURIComponent(currentChatId)); messages = Array.isArray(result.messages) ? result.messages : []; renderMessages(); }
+        catch(e) { messages = []; renderMessages(); alert('دریافت پیام‌ها ناموفق بود: ' + e.message); }
     }
+
+    function escapeHTML(value) { return String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch])); }
 
     const userColors = ['#e11d48', '#2563eb', '#16a34a', '#d97706', '#9333ea', '#0891b2', '#be185d', '#4f46e5'];
     function getUserColor(userId) {
@@ -790,67 +801,55 @@
     }
 
     function renderMessages() {
-        const box = document.getElementById('chatMessagesBox');
-        box.innerHTML = '';
+        const box = document.getElementById('chatMessagesBox'); box.innerHTML = '';
         messages.forEach(msg => {
-            const isMine = msg.user_id === myProfile.id;
-            const isPinned = msg.is_pinned ? 'msg-pinned' : '';
-            const userBgColor = isMine ? '' : getUserColor(msg.user_id);
-            const container = document.createElement('div');
-            container.className = `msg-container ${isMine ? 'mine' : 'other'}`;
-            
-            const escapeHTML = value => String(value ?? "").replace(/[&<>"']/g, ch => ({
-                "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
-            }[ch]));
-            let mediaHtml = `<div>${escapeHTML(msg.text)}</div>`;
-            let replyHtml = msg.reply_to ? `<div class="bg-black/20 p-1.5 rounded text-xs mb-2 border-r-2 border-white/50 text-white/90">↩ ${escapeHTML(msg.reply_to.name)}: ${escapeHTML(msg.reply_to.text)}</div>` : '';
-            const avatarHtml = `<div class="msg-avatar">${msg.avatar || '👽'}</div>`;
-            const nameHtml = `<div class="msg-sender-name" style="color: ${isMine ? 'var(--theme-text-muted)' : userBgColor};">${msg.name}</div>`;
-
-            container.innerHTML = `
-                ${avatarHtml}
-                <div class="msg-content-wrapper">
-                    ${nameHtml}
-                    <div class="msg-bubble ${isPinned}" style="${isMine ? '' : `background-color: ${userBgColor};`}">
-                        ${replyHtml}
-                        ${mediaHtml}
-                        <span class="text-[10px] opacity-60 float-left mt-1">${new Date(msg.created_at).toLocaleTimeString('fa-IR', {hour: '2-digit', minute:'2-digit'})}</span>
-                    </div>
-                </div>
-                <div class="msg-tools">
-                    <button class="tool-btn" onclick="openMsgMenu('${msg.id}', ${isMine})"><i class="fas fa-ellipsis-v"></i></button>
-                </div>
-            `;
+            const mine = msg.sender_id === myProfile.id || msg.user_id === myProfile.id;
+            const uid = msg.sender_id || msg.user_id || msg.id || 'guest';
+            const color = getUserColor(uid);
+            const container = document.createElement('div'); container.className = 'msg-container ' + (mine ? 'mine' : 'other');
+            const avatar = document.createElement('div'); avatar.className = 'msg-avatar'; setAvatarContent(avatar, msg.avatar || '👽');
+            const wrapper = document.createElement('div'); wrapper.className = 'msg-content-wrapper';
+            const bubble = document.createElement('div'); bubble.className = 'msg-bubble' + (msg.is_pinned ? ' msg-pinned' : '');
+            bubble.style.setProperty('--msg-color', color);
+            bubble.style.background = mine ? 'linear-gradient(135deg,' + color + ',#4338ca)' : 'linear-gradient(135deg,' + color + 'e8,' + color + 'aa)';
+            bubble.style.boxShadow = '0 0 7px ' + color + '88, 0 0 18px ' + color + '44';
+            const sender = document.createElement('div'); sender.className = 'msg-sender-name'; sender.style.color = '#fff'; sender.textContent = msg.name || msg.username || 'کاربر';
+            if (msg.role === 'owner' || (mine && serverRole === 'owner') || (currentChat && msg.sender_id === currentChat.owner_id)) { const badge = document.createElement('span'); badge.className = 'official-badge'; badge.textContent = 'مالک رسمی'; sender.appendChild(badge); }
+            bubble.appendChild(sender);
+            if (msg.reply_to) { const reply = document.createElement('div'); reply.className = 'msg-reply-preview'; reply.textContent = '↩ ' + (msg.reply_to.name || 'کاربر') + ': ' + (msg.reply_to.text || ''); bubble.appendChild(reply); }
+            const body = document.createElement('div'); body.className = 'msg-text'; body.textContent = msg.text || msg.content || ''; bubble.appendChild(body);
+            const time = document.createElement('div'); time.className = 'msg-time'; const date = msg.created_at ? new Date(msg.created_at) : new Date(); time.textContent = (Number.isNaN(date.getTime()) ? '' : date.toLocaleTimeString('fa-IR',{hour:'2-digit',minute:'2-digit'})) + (msg.edited_at ? ' · ویرایش‌شده' : ''); bubble.appendChild(time);
+            wrapper.appendChild(bubble);
+            const tools = document.createElement('div'); tools.className = 'msg-tools'; const button = document.createElement('button'); button.className = 'tool-btn'; button.innerHTML = '<i class="fas fa-ellipsis-v"></i>'; button.onclick = () => openMsgMenu(msg.id, mine, button); tools.appendChild(button);
+            container.append(avatar, wrapper, tools);
+            let startX = 0; container.addEventListener('touchstart', e => startX = e.changedTouches[0].clientX, {passive:true});
+            container.addEventListener('touchend', e => { const dx = e.changedTouches[0].clientX - startX; if (Math.abs(dx) > 65) { selectedMsgId = msg.id; replyToMsg(); } }, {passive:true});
             box.appendChild(container);
         });
         box.scrollTop = box.scrollHeight;
     }
 
-    function openMsgMenu(msgId, isMine) {
-        selectedMsgId = msgId;
-        const menu = document.getElementById('msgActionMenu');
-        const deleteBtn = document.getElementById('deleteActionBtn');
-        if(isMine) deleteBtn.style.display = 'flex';
-        else deleteBtn.style.display = 'none';
-        menu.style.display = 'flex';
-        menu.style.top = '50%'; menu.style.left = '50%';
-        menu.style.transform = 'translate(-50%, -50%)';
+    function openMsgMenu(msgId, isMine, trigger) {
+        selectedMsgId = msgId; const menu = document.getElementById('msgActionMenu');
+        const del = document.getElementById('deleteActionBtn'); const edit = document.getElementById('editActionBtn');
+        del.style.display = isMine || serverRole === 'owner' ? 'flex' : 'none'; edit.style.display = isMine ? 'flex' : 'none';
+        menu.style.display = 'flex'; menu.style.transform = 'none';
+        const r = trigger ? trigger.getBoundingClientRect() : {top: innerHeight/2,left:innerWidth/2,bottom:innerHeight/2};
+        const h = menu.offsetHeight || 220; menu.style.left = Math.max(8, Math.min(r.left, innerWidth-190)) + 'px'; menu.style.top = (r.bottom+h > innerHeight ? Math.max(8,r.top-h) : r.bottom+5) + 'px';
     }
 
     function closeMsgMenu() { document.getElementById('msgActionMenu').style.display = 'none'; }
 
     async function pinMessage() {
-        const msg = messages.find(m => m.id === selectedMsgId);
-        if (!msg) return;
-        
-        let db = await fetchJSONBin();
-        let dbMsg = db.messages.find(m => m.id === selectedMsgId);
-        if(dbMsg) {
-            dbMsg.is_pinned = !dbMsg.is_pinned;
-            await saveJSONBin(db);
-            await fetchMessages();
-        }
-        closeMsgMenu();
+        if (!selectedMsgId) return;
+        try { await apiRequest('/messages/' + encodeURIComponent(selectedMsgId) + '/pin', 'POST', {}); closeMsgMenu(); await fetchMessages(); }
+        catch(e) { alert('سنجاق پیام انجام نشد: ' + e.message); }
+    }
+    async function editMessage() {
+        const msg = messages.find(m => m.id === selectedMsgId); if (!msg) return;
+        const next = prompt('متن ویرایش‌شده:', msg.text || msg.content || ''); if (next === null || !next.trim()) return;
+        try { await apiRequest('/messages/' + encodeURIComponent(selectedMsgId) + '/edit', 'POST', { text: next.trim() }); closeMsgMenu(); await fetchMessages(); }
+        catch(e) { alert('ویرایش پیام انجام نشد: ' + e.message); }
     }
 
     function replyToMsg() {
@@ -867,23 +866,16 @@
     }
 
     async function deleteMsg() {
-        if(!confirm("آیا از حذف این پیام مطمئن هستید؟")) return;
-        
-        let db = await fetchJSONBin();
-        db.messages = db.messages.filter(m => m.id !== selectedMsgId);
-        await saveJSONBin(db);
-        
-        await fetchMessages(); 
-        closeMsgMenu();
+        if (!confirm('این پیام برای همه حذف شود؟')) return;
+        try { await apiRequest('/messages/' + encodeURIComponent(selectedMsgId) + '/delete', 'POST', {}); closeMsgMenu(); await fetchMessages(); }
+        catch(e) { alert('حذف پیام انجام نشد: ' + e.message); }
     }
 
     async function openChat(id, name, emoji) {
-        currentChatId = id;
-        document.getElementById('activeChatName').textContent = name;
-        document.getElementById('activeChatAvatar').textContent = emoji;
-        document.getElementById('chat-view').style.display = 'flex';
-        document.getElementById('mainHeader').style.display = 'none';
-        document.getElementById('chatListContainer').style.display = 'none';
+        currentChatId = id; currentChat = chatCache.find(c => c.id === id) || { id, name, type: 'group', avatar: emoji };
+        document.getElementById('activeChatName').textContent = name || currentChat.name || 'گفتگو';
+        setAvatarContent(document.getElementById('activeChatAvatar'), emoji || currentChat.avatar || '👥');
+        document.getElementById('chat-view').style.display = 'flex'; document.getElementById('mainHeader').style.display = 'none'; document.getElementById('chatListContainer').style.display = 'none';
         await fetchMessages();
     }
 
@@ -986,6 +978,37 @@
             info.textContent = "خطا: " + error.message;
         }
     }
+
+
+    async function ownerLoadEndpoint(path, title, formatter) {
+        const status = document.getElementById('ownerReportsStatus'), list = document.getElementById('ownerReportsList');
+        status.textContent = 'در حال دریافت ' + title + '...'; list.innerHTML = '';
+        try { const data = await apiRequest(path); const rows = formatter(data); status.textContent = rows.length + ' مورد';
+            if (!rows.length) { list.innerHTML = '<div class="profile-empty">موردی ثبت نشده است.</div>'; return; }
+            rows.forEach(row => { const el = document.createElement('div'); el.className = 'rounded-xl border border-slate-600 p-3 text-sm'; el.textContent = row; list.appendChild(el); });
+        } catch(e) { status.textContent = 'خطا: ' + e.message; }
+    }
+    async function loadOwnerUsers() {
+        const status=document.getElementById('ownerReportsStatus'), list=document.getElementById('ownerReportsList'); status.textContent='در حال دریافت کاربران...'; list.innerHTML='';
+        try { const d=await apiRequest('/owner/users'); const users=d.users||[]; status.textContent=users.length+' کاربر';
+            users.forEach(u=>{ const card=document.createElement('div'); card.className='rounded-xl border border-slate-600 p-3 text-sm'; const label=document.createElement('div'); label.textContent=(u.username||u.id)+' · '+(u.role||'user')+' · '+(u.id||''); card.appendChild(label);
+                if(u.role!=='owner'){ const ban=document.createElement('button'); ban.className='mt-2 px-3 py-2 rounded-lg bg-rose-700 text-white'; ban.textContent=u.is_banned?'رفع مسدودی':'مسدودسازی'; ban.onclick=async()=>{const reason=prompt('دلیل اقدام (اختیاری):','نقض قوانین'); if(reason===null)return; try{await apiRequest('/owner/ban','POST',{user_id:u.id,reason,ban:!u.is_banned}); await loadOwnerUsers();}catch(e){alert('اقدام انجام نشد: '+e.message);}}; card.appendChild(ban); }
+                list.appendChild(card);
+            }); if(!users.length) list.innerHTML='<div class="profile-empty">کاربری پیدا نشد.</div>';
+        } catch(e){status.textContent='خطا: '+e.message;}
+    }
+    async function loadOwnerChats() {
+        const status=document.getElementById('ownerReportsStatus'), list=document.getElementById('ownerReportsList'); status.textContent='در حال دریافت گروه‌ها...'; list.innerHTML='';
+        try { const d=await apiRequest('/owner/chats'); const chats=d.chats||[]; status.textContent=chats.length+' گفتگو';
+            chats.forEach(c=>{const card=document.createElement('div');card.className='rounded-xl border border-slate-600 p-3 text-sm';const label=document.createElement('div');label.textContent=(c.name||c.id)+' · '+(c.type||'group')+' · مالک: '+(c.owner_id||'-');card.appendChild(label);
+                const edit=document.createElement('button');edit.className='mt-2 ml-2 px-3 py-2 rounded-lg bg-indigo-700 text-white';edit.textContent='ویرایش';edit.onclick=()=>editChat(c);card.appendChild(edit);
+                const del=document.createElement('button');del.className='mt-2 px-3 py-2 rounded-lg bg-rose-700 text-white';del.textContent='حذف گروه';del.onclick=async()=>{if(!confirm('این گفتگو برای همه حذف شود؟'))return;try{await apiRequest('/chats/'+encodeURIComponent(c.id)+'/delete','POST',{});await loadOwnerChats();await loadChats();}catch(e){alert('حذف انجام نشد: '+e.message);}};card.appendChild(del);list.appendChild(card);
+            }); if(!chats.length)list.innerHTML='<div class="profile-empty">گروهی وجود ندارد.</div>';
+        }catch(e){status.textContent='خطا: '+e.message;}
+    }
+    async function loadOwnerStats() { return ownerLoadEndpoint('/owner/stats','آمار',d => Object.entries(d.stats||d).filter(([k,v])=>typeof v!=='object').map(([k,v])=>`${k}: ${v}`)); }
+    async function loadOwnerPinned() { return ownerLoadEndpoint('/owner/pinned','پیام‌های سنجاق‌شده',d => (d.messages||d.pinned||[]).map(m => `${m.chat_id||''} · ${m.text||m.content||m.id}`)); }
+    async function loadOwnerPermissions() { return ownerLoadEndpoint('/owner/permissions','دسترسی‌ها',d => (d.permissions||[]).map(x => typeof x==='string'?x:JSON.stringify(x))); }
 
     // ================== ستاره‌های متحرک ==================
     const canvas = document.getElementById('galaxyCanvas'); const ctx = canvas.getContext('2d'); let stars = [];
