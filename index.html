@@ -186,6 +186,7 @@
         <input type="text" id="profId" placeholder="آیدی (مثلاً @ali)" class="w-full bg-slate-800 text-white rounded-xl p-3 mb-3 border border-slate-700 outline-none" dir="ltr">
         
         <button onclick="saveProfile()" class="w-full bg-indigo-600 text-white py-3 rounded-xl font-bold hover:bg-indigo-700 transition">ذخیره</button>
+        <button onclick="claimOwnerRole()" class="w-full mt-3 bg-amber-600 text-white py-3 rounded-xl font-bold">فعال‌سازی مالک با کلید</button>
         <button onclick="closeModal('profileModal')" class="w-full mt-2 text-gray-400 text-sm">لغو</button>
     </div>
 </div>
@@ -924,6 +925,8 @@
             serverRole = result.role || "owner";
             document.getElementById("ownerPanelBtn").style.display = "flex";
             status.textContent = "نقش مالک فعال شد.";
+            closeModal("profileModal");
+            openModal("ownerPanelModal");
             await loadOwnerReports();
         } catch (error) {
             status.textContent = error.message;
