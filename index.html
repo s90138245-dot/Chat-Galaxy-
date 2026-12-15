@@ -353,11 +353,31 @@
     };
 
     function applyTheme(themeId) {
+        if (!Object.prototype.hasOwnProperty.call(allThemes, themeId)) themeId = 'default';
         document.body.className = '';
-        if(allThemes[themeId].class) document.body.classList.add(allThemes[themeId].class);
+        if (allThemes[themeId].class) document.body.classList.add(allThemes[themeId].class);
         currentTheme = themeId;
         localStorage.setItem('current_theme', themeId);
         updateThemeIcon();
+    }
+
+    // نمایش امن تصویر یا ایموجی آواتار؛ در نسخه قبلی این تابع تعریف نشده بود.
+    function setAvatarContent(element, value) {
+        if (!element) return;
+        const avatar = String(value || '👽').trim();
+        element.replaceChildren();
+        if (/^https?:\/\//i.test(avatar)) {
+            const img = document.createElement('img');
+            img.src = avatar;
+            img.alt = 'avatar';
+            img.loading = 'lazy';
+            img.referrerPolicy = 'no-referrer';
+            img.style.cssText = 'width:100%;height:100%;object-fit:cover;border-radius:inherit;';
+            img.onerror = () => { element.replaceChildren(); element.textContent = '👽'; };
+            element.appendChild(img);
+        } else {
+            element.textContent = avatar || '👽';
+        }
     }
 
     function updateThemeIcon() {
@@ -523,7 +543,7 @@
         }
     }
 
-    // گروه‌ها و پیام‌ها از طریق Worker و JSONBin مشترک دریافت و ذخیره می‌شوند.
+    // گروه‌ها و پیام‌ها از طریق Cloudflare Worker و پایگاه داده D1 مدیریت می‌شوند.
     async function fetchJSONBin() {
         const result = await apiRequest('/chats');
         chatCache = Array.isArray(result.chats) ? result.chats : [];
@@ -558,7 +578,7 @@
             }
             return data;
         } catch (error) {
-            if (error && error.name === "AbortError") throw new Error("پاسخ سرور بیش از ۱۵ ثانیه طول کشید. وضعیت Worker و JSONBin را بررسی کن.");
+            if (error && error.name === "AbortError") throw new Error("پاسخ سرور بیش از ۱۵ ثانیه طول کشید. اتصال اینترنت و وضعیت Cloudflare Worker را بررسی کن.");
             throw error;
         } finally {
             clearTimeout(timeoutId);
@@ -566,22 +586,29 @@
     }
 
     async function refreshOwnerAccess() {
-        const claimBtn = document.getElementById("ownerClaimBtn");
-        const panelBtn = document.getElementById("ownerPanelBtn");
-        if (claimBtn) claimBtn.style.display = "none";
-        if (panelBtn) panelBtn.style.display = "none";
-        if (!authToken || !myProfile.id) return;
+        const claimBtn = document.getElementById('ownerClaimBtn');
+        const panelBtn = document.getElementById('ownerPanelBtn');
+        if (claimBtn) claimBtn.style.display = 'none';
+        if (panelBtn) panelBtn.style.display = 'none';
+        if (!authToken || !myProfile.id) { serverRole = 'user'; return; }
         try {
-            const state = await apiRequest("/owner/status");
-            serverRole = state.is_owner === true ? "owner" : "user";
-            if (panelBtn) panelBtn.style.display = state.is_owner === true ? "flex" : "none";
-            if (claimBtn) claimBtn.style.display = state.claim_available === true && state.is_owner !== true ? "block" : "none";
+            const me = await apiRequest('/auth/me');
+            serverRole = me?.user?.role === 'owner' ? 'owner' : 'user';
+            if (panelBtn) panelBtn.style.display = serverRole === 'owner' ? 'flex' : 'none';
+            if (serverRole !== 'owner' && claimBtn) {
+                try {
+                    const state = await apiRequest('/owner/status');
+                    claimBtn.style.display = state.claim_available === true ? 'block' : 'none';
+                } catch (_) {
+                    claimBtn.style.display = 'none';
+                }
+            }
         } catch (error) {
-            serverRole = "user";
-            if (claimBtn) claimBtn.style.display = "none";
-            if (panelBtn) panelBtn.style.display = "none";
-            const status = document.getElementById("ownerClaimStatus");
-            if (status) status.textContent = "بررسی دسترسی مالک انجام نشد: " + error.message;
+            serverRole = 'user';
+            if (claimBtn) claimBtn.style.display = 'none';
+            if (panelBtn) panelBtn.style.display = 'none';
+            const status = document.getElementById('ownerClaimStatus');
+            if (status) status.textContent = 'بررسی دسترسی مالک انجام نشد: ' + error.message;
         }
     }
 
@@ -627,9 +654,14 @@
             await refreshOwnerAccess();
 
             document.getElementById("authModal").style.display = "none";
-            document.getElementById("setupName").value = myProfile.name;
-            document.getElementById("setupId").value = myProfile.username;
-            document.getElementById("setupModal").style.display = "flex";
+            if (localStorage.getItem('user_name') && localStorage.getItem('auth_user_id') === result.user.id) {
+                updateProfileUI();
+                initApp();
+            } else {
+                document.getElementById("setupName").value = myProfile.name;
+                document.getElementById("setupId").value = myProfile.username;
+                document.getElementById("setupModal").style.display = "flex";
+            }
             status.textContent = "";
         } catch (error) {
             status.textContent = error.message || "ارتباط با سرور برقرار نشد.";
@@ -659,8 +691,8 @@
             document.getElementById("authModal").style.display = "none";
             document.getElementById("setupName").value = myProfile.name; document.getElementById("setupId").value = myProfile.username;
             document.getElementById("setupModal").style.display = "flex";
-            document.getElementById("ownerPanelBtn").style.display = "flex";
             document.getElementById("ownerRegKey").value = "";
+            await refreshOwnerAccess();
             status.textContent = "حساب مالک ساخته شد.";
         } catch (error) { status.textContent = error.message || "ساخت حساب مالک ناموفق بود."; }
         finally { button.disabled = false; }
@@ -680,6 +712,8 @@
             if (localStorage.getItem("auth_user_id") !== result.user.id) {
                 myProfile.name = result.user.username;
                 myProfile.avatar = "👽";
+                localStorage.setItem("user_name", myProfile.name);
+                localStorage.setItem("user_avatar", myProfile.avatar);
             }
             localStorage.setItem("auth_user_id", result.user.id);
             localStorage.setItem("user_id", myProfile.id);
@@ -744,7 +778,7 @@
     }
 
     function updateProfileUI() {
-        document.getElementById('mainAvatar').textContent = myProfile.avatar; 
+        setAvatarContent(document.getElementById('mainAvatar'), myProfile.avatar); 
         document.getElementById('profName').value = myProfile.name;
         document.getElementById('profId').value = myProfile.username;
         document.querySelectorAll('#profileEmojiGrid .emoji-option').forEach(e => {
@@ -772,49 +806,110 @@
     async function createGroup() {
         if (!requireLogin()) return;
         const name = document.getElementById('groupName').value.trim();
-        const type = document.getElementById('groupType').value;
+        const type = document.getElementById('groupType').value === 'channel' ? 'channel' : 'group';
         if (!name) return alert('نام گروه یا کانال را وارد کنید.');
+        const button = document.querySelector('#createGroupModal button[onclick="createGroup()"]');
+        if (button) button.disabled = true;
         try {
-            const result = await apiRequest('/chats', 'POST', { name, type, avatar: type === 'group' ? '👥' : '📢' });
+            const avatar = type === 'group' ? '👥' : '📢';
+            const result = await apiRequest('/chats', 'POST', { name, type, avatar, avatar_url: avatar });
+            const created = result.chat || result.data?.chat || result;
+            if (!result || result.error) throw new Error(result.error || 'پاسخ ساخت گفتگو معتبر نیست.');
             closeModal('createGroupModal');
             document.getElementById('groupName').value = '';
             await loadChats();
-            const created = result.chat || result;
-            if (created.id) await openChat(created.id, created.name || name, created.avatar || (type === 'group' ? '👥' : '📢'));
-        } catch (e) { alert('ساخت گفتگو ناموفق بود: ' + e.message); }
+            if (created.id) {
+                const found = chatCache.find(c => c.id === created.id) || created;
+                await openChat(found.id, found.name || name, found.avatar || found.avatar_url || avatar);
+            } else {
+                alert(type === 'group' ? 'گروه ساخته شد.' : 'کانال ساخته شد.');
+            }
+        } catch (e) {
+            alert('ساخت گفتگو ناموفق بود: ' + e.message);
+        } finally {
+            if (button) button.disabled = false;
+        }
     }
 
     async function loadChats() {
         const container = document.getElementById('chatItems');
-        container.innerHTML = '<p class="text-center text-gray-400 text-sm">در حال دریافت فهرست مشترک...</p>';
+        if (!container) return;
+        container.innerHTML = '<p class="text-center text-gray-400 text-sm">در حال دریافت فهرست گروه‌ها و کانال‌ها...</p>';
         try {
             const result = await apiRequest('/chats');
-            chatCache = Array.isArray(result.chats) ? result.chats : [];
+            const incoming = Array.isArray(result) ? result : (Array.isArray(result.chats) ? result.chats : []);
+            chatCache = incoming.filter(c => c && c.id && c.type !== 'private');
             container.innerHTML = '';
-            const chats = chatCache.filter(c => c && c.type !== 'private');
-            if (!chats.length) { container.innerHTML = '<div class="profile-empty">هنوز گروه یا کانالی ساخته نشده است.</div>'; return; }
-            chats.forEach(chat => {
+            if (!chatCache.length) {
+                container.innerHTML = '<div class="profile-empty">هنوز گروه یا کانالی ساخته نشده است.</div>';
+                return;
+            }
+            chatCache.forEach(chat => {
                 const div = document.createElement('div');
-                div.className = 'chat-item'; div.dataset.chatType = chat.type || 'group'; div.dataset.chatName = String(chat.name || '').toLocaleLowerCase('fa');
-                const avatar = document.createElement('div'); avatar.className = 'chat-avatar'; setAvatarContent(avatar, chat.avatar || (chat.type === 'channel' ? '📢' : '👥'));
-                const details = document.createElement('div'); details.className = 'flex-1 min-w-0';
-                const title = document.createElement('div'); title.className = 'chat-name'; title.textContent = chat.name || 'بدون نام';
-                if (chat.is_official) { const badge = document.createElement('span'); badge.className = 'official-badge'; badge.textContent = 'رسمی'; title.appendChild(badge); }
-                const sub = document.createElement('div'); sub.className = 'chat-kind'; sub.textContent = (chat.type === 'channel' ? 'کانال' : 'گروه') + ' · ' + (Array.isArray(chat.members) ? chat.members.length : Number(chat.member_count || 0)) + ' عضو';
-                details.append(title, sub);
-                const actions = document.createElement('div'); actions.className = 'flex flex-col gap-1';
-                const isMember = Array.isArray(chat.members) && chat.members.includes(myProfile.id);
-                if (!isMember && !isChatManager(chat)) {
-                    const join = document.createElement('button'); join.className = 'chat-filter active'; join.textContent = 'عضویت'; join.onclick = e => { e.stopPropagation(); joinChat(chat); }; actions.appendChild(join);
-                } else {
-                    const open = document.createElement('button'); open.className = 'chat-filter active'; open.textContent = 'باز کردن'; open.onclick = e => { e.stopPropagation(); openChat(chat.id, chat.name, chat.avatar); }; actions.appendChild(open);
+                div.className = 'chat-item';
+                div.dataset.chatType = chat.type === 'channel' ? 'channel' : 'group';
+                div.dataset.chatName = String(chat.name || '').toLocaleLowerCase('fa');
+
+                const avatar = document.createElement('div');
+                avatar.className = 'chat-avatar';
+                setAvatarContent(avatar, chat.avatar || chat.avatar_url || (chat.type === 'channel' ? '📢' : '👥'));
+
+                const details = document.createElement('div');
+                details.className = 'flex-1 min-w-0';
+                const title = document.createElement('div');
+                title.className = 'chat-name';
+                title.textContent = chat.name || 'بدون نام';
+                if (chat.is_official === true || chat.is_official === 1) {
+                    const badge = document.createElement('span');
+                    badge.className = 'official-badge';
+                    badge.textContent = 'رسمی';
+                    title.appendChild(badge);
                 }
-                if (isChatManager(chat)) { const edit = document.createElement('button'); edit.className = 'chat-filter'; edit.textContent = 'ویرایش'; edit.onclick = e => { e.stopPropagation(); editChat(chat); }; actions.appendChild(edit); }
-                div.append(avatar, details, actions); div.onclick = () => { if (isMember || isChatManager(chat)) openChat(chat.id, chat.name, chat.avatar); else joinChat(chat); }; container.appendChild(div);
+                const memberCount = Array.isArray(chat.members) ? chat.members.length : Number(chat.member_count || 0);
+                const sub = document.createElement('div');
+                sub.className = 'chat-kind';
+                sub.textContent = (chat.type === 'channel' ? 'کانال' : 'گروه') + ' · ' + memberCount + ' عضو';
+                details.append(title, sub);
+
+                const actions = document.createElement('div');
+                actions.className = 'flex flex-col gap-1';
+                const isMember = chat.is_member === true || chat.is_member === 1 ||
+                    (Array.isArray(chat.members) && chat.members.includes(myProfile.id)) ||
+                    chat.owner_id === myProfile.id || isChatManager(chat);
+
+                if (!isMember) {
+                    const join = document.createElement('button');
+                    join.className = 'chat-filter active';
+                    join.textContent = 'عضویت';
+                    join.onclick = e => { e.stopPropagation(); joinChat(chat); };
+                    actions.appendChild(join);
+                } else {
+                    const open = document.createElement('button');
+                    open.className = 'chat-filter active';
+                    open.textContent = 'باز کردن';
+                    open.onclick = e => { e.stopPropagation(); openChat(chat.id, chat.name, chat.avatar || chat.avatar_url); };
+                    actions.appendChild(open);
+                }
+                if (isChatManager(chat)) {
+                    const edit = document.createElement('button');
+                    edit.className = 'chat-filter';
+                    edit.textContent = 'ویرایش';
+                    edit.onclick = e => { e.stopPropagation(); editChat(chat); };
+                    actions.appendChild(edit);
+                }
+                div.append(avatar, details, actions);
+                div.onclick = () => {
+                    if (isMember) openChat(chat.id, chat.name, chat.avatar || chat.avatar_url);
+                    else joinChat(chat);
+                };
+                container.appendChild(div);
             });
             filterChatList();
-        } catch (e) { container.innerHTML = '<div class="profile-empty">خطا در دریافت گروه‌ها: ' + escapeHTML(e.message) + '</div>'; }
+        } catch (e) {
+            container.innerHTML = '<div class="profile-empty">خطا در دریافت گروه‌ها: ' + escapeHTML(e.message) + '</div>';
+        }
     }
+
     let activeChatFilter = 'all';
     function setChatFilter(type, button) { activeChatFilter = type; document.querySelectorAll('.chat-filter').forEach(x => x.classList.toggle('active', x === button)); filterChatList(); }
     function filterChatList() {
@@ -829,8 +924,22 @@
         catch(e) { alert('ویرایش انجام نشد: ' + e.message); }
     }
     async function joinChat(chat) {
-        try { await apiRequest('/chats/' + encodeURIComponent(chat.id) + '/join', 'POST', {}); alert('عضویت ثبت شد.'); await loadChats(); }
-        catch(e) { alert('عضویت ناموفق بود: ' + e.message); }
+        if (!requireLogin()) return;
+        try {
+            const result = await apiRequest('/chats/' + encodeURIComponent(chat.id) + '/join', 'POST', {});
+            await loadChats();
+            if (result.status === 'pending' || result.pending === true) {
+                alert('درخواست عضویت برای مدیران ارسال شد.');
+            } else {
+                alert('عضویت ثبت شد.');
+                const updated = chatCache.find(c => c.id === chat.id) || chat;
+                if (updated.is_member === true || updated.is_member === 1 || updated.owner_id === myProfile.id) {
+                    await openChat(updated.id, updated.name, updated.avatar || updated.avatar_url);
+                }
+            }
+        } catch(e) {
+            alert('عضویت ناموفق بود: ' + e.message);
+        }
     }
 
     function startVoiceCall() { alert("🎙️ قابلیت گفتگوی صوتی در حال آپدیت است."); }
@@ -916,7 +1025,8 @@
 
     function replyToMsg() {
         const msg = messages.find(m => m.id === selectedMsgId);
-        replyTo = { name: msg.name, text: msg.text };
+        if (!msg) return;
+        replyTo = { name: msg.name || msg.username || 'کاربر', text: msg.text || msg.content || '' };
         document.getElementById('reply-name').textContent = `پاسخ به ${replyTo.name}`;
         document.getElementById('reply-banner').classList.remove('hidden');
         closeMsgMenu(); document.getElementById('chatInput').focus();
@@ -955,15 +1065,13 @@
         const reason = prompt("دلیل گزارش این پیام را بنویسید:");
         if (!reason || reason.trim().length < 3) return;
         try {
-            const result = await apiRequest("/reports", "POST", {
-                target_user_id: msg.user_id || null,
+            await apiRequest("/reports", "POST", {
+                target_user_id: msg.sender_id || msg.user_id || null,
                 chat_id: msg.chat_id || currentChatId || null,
                 message_id: msg.id,
                 reason: reason.trim().slice(0, 500)
             });
-            alert(result.jsonbin_synced
-                ? "گزارش ثبت شد و در JSONBin همگام شد."
-                : "گزارش در دیتابیس ثبت شد، اما همگام‌سازی JSONBin موفق نبود: " + (result.jsonbin_message || "نامشخص"));
+            alert("گزارش با موفقیت در پایگاه داده ثبت شد.");
         } catch (error) {
             alert("ثبت گزارش ناموفق بود: " + error.message);
         }
@@ -1049,10 +1157,8 @@
         const info = document.getElementById("ownerReportsStatus");
         info.textContent = "در حال ذخیره وضعیت...";
         try {
-            const result = await apiRequest("/owner/reports/" + encodeURIComponent(id), "POST", { status });
-            info.textContent = result.jsonbin_synced
-                ? "وضعیت گزارش ذخیره و در JSONBin همگام شد."
-                : "وضعیت در D1 ذخیره شد؛ همگام‌سازی JSONBin انجام نشد.";
+            await apiRequest("/owner/reports/" + encodeURIComponent(id), "POST", { status });
+            info.textContent = "وضعیت گزارش در پایگاه داده ذخیره شد.";
             await loadOwnerReports();
         } catch (error) {
             info.textContent = "خطا: " + error.message;
@@ -1123,8 +1229,15 @@
     }
     window.addEventListener('resize', initStars);
 
+    let starsAnimationStarted = false;
     function initApp() {
-        loadChats(); drawWheel(); initStars(); drawStars();
+        loadChats();
+        drawWheel();
+        initStars();
+        if (!starsAnimationStarted) {
+            starsAnimationStarted = true;
+            drawStars();
+        }
         applyTheme(currentTheme);
     }
 
