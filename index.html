@@ -335,6 +335,8 @@
     let messages = [];
     let selectedMsgId = null;
     let replyTo = null;
+    let messageRefreshTimer = null;
+    let messageFetchInProgress = false;
     
     let tempSetupEmoji = "👽";
     let tempProfileEmoji = "👽";
@@ -560,25 +562,38 @@
     function isChatManager(chat) {
         return serverRole === 'owner' || (chat && (chat.owner_id === myProfile.id || (Array.isArray(chat.admin_ids) && chat.admin_ids.includes(myProfile.id))));
     }
-
-    async function apiRequest(path, method = "GET", body = null) {
-        const headers = { "Content-Type": "application/json" };
+    async function apiRequest(path, method = "GET", body = null, timeoutMs = 30000) {
+        const headers = { "Accept": "application/json" };
+        if (body !== null && body !== undefined) headers["Content-Type"] = "application/json";
         if (authToken) headers.Authorization = `Bearer ${authToken}`;
         const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 15000);
+        const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
         try {
             const response = await fetch(`${API_BASE}${path}`, {
-                method, headers, signal: controller.signal,
-                body: body ? JSON.stringify(body) : null
+                method,
+                headers,
+                signal: controller.signal,
+                ...(body !== null && body !== undefined ? { body: JSON.stringify(body) } : {})
             });
-            const data = await response.json().catch(() => ({}));
+            const raw = await response.text();
+            let data = {};
+            if (raw) {
+                try { data = JSON.parse(raw); }
+                catch (_) { data = { detail: raw.slice(0, 500) }; }
+            }
             if (!response.ok) {
-                const message = [data.error, data.detail, `HTTP ${response.status}`].filter(Boolean).join(" — ");
+                const message = [data.error, data.detail, data.message, `HTTP ${response.status}`]
+                    .filter(Boolean).join(" — ");
                 throw new Error(message || "درخواست به سرور ناموفق بود.");
             }
             return data;
         } catch (error) {
-            if (error && error.name === "AbortError") throw new Error("پاسخ سرور بیش از ۱۵ ثانیه طول کشید. اتصال اینترنت و وضعیت Cloudflare Worker را بررسی کن.");
+            if (error && error.name === "AbortError") {
+                throw new Error(`سرور در ${Math.round(timeoutMs / 1000)} ثانیه پاسخ نداد. وضعیت Worker و گزارش‌های D1 را بررسی کن.`);
+            }
+            if (error instanceof TypeError) {
+                throw new Error("اتصال به سرور برقرار نشد؛ اینترنت، آدرس Worker و تنظیمات CORS را بررسی کن.");
+            }
             throw error;
         } finally {
             clearTimeout(timeoutId);
@@ -611,13 +626,11 @@
             if (status) status.textContent = 'بررسی دسترسی مالک انجام نشد: ' + error.message;
         }
     }
-
     async function submitAuth(mode) {
         const username = document.getElementById("authUsername").value.trim().toLowerCase();
         const password = document.getElementById("authPassword").value;
         const status = document.getElementById("authStatus");
         const button = document.getElementById("authSubmitBtn");
-
         if (!/^[a-z0-9_]{3,20}$/.test(username)) {
             status.textContent = "نام کاربری باید ۳ تا ۲۰ حرف انگلیسی، عدد یا _ باشد.";
             return;
@@ -626,41 +639,37 @@
             status.textContent = "رمز عبور باید بین ۱۰ تا ۱۲۸ نویسه باشد.";
             return;
         }
-
         button.disabled = true;
         status.textContent = "در حال ارتباط با سرور...";
         try {
-            const result = await apiRequest(
-                mode === "register" ? "/auth/register" : "/auth/login",
-                "POST",
-                { username, password }
-            );
+            const result = await apiRequest(mode === "register" ? "/auth/register" : "/auth/login", "POST", { username, password });
+            if (!result?.token || !result?.user?.id) throw new Error("پاسخ ورود از سرور کامل نیست.");
+            const isSameAccount = localStorage.getItem("auth_user_id") === result.user.id;
             authToken = result.token;
             sessionStorage.setItem("galaxy_auth_token", authToken);
-
             myProfile.id = result.user.id;
             serverRole = result.user.role === "owner" ? "owner" : "user";
-            document.getElementById("ownerPanelBtn").style.display = "none";
             myProfile.username = "@" + result.user.username;
-            if (!myProfile.name || localStorage.getItem("auth_user_id") !== result.user.id) {
+            if (!isSameAccount) {
                 myProfile.name = result.user.username;
                 myProfile.avatar = "👽";
             }
             localStorage.setItem("auth_user_id", result.user.id);
             localStorage.setItem("user_id", myProfile.id);
-            localStorage.setItem("user_name", myProfile.name);
             localStorage.setItem("user_username", myProfile.username);
-            localStorage.setItem("user_avatar", myProfile.avatar);
-            await refreshOwnerAccess();
-
-            document.getElementById("authModal").style.display = "none";
-            if (localStorage.getItem('user_name') && localStorage.getItem('auth_user_id') === result.user.id) {
+            if (isSameAccount && localStorage.getItem("user_name")) {
+                myProfile.name = localStorage.getItem("user_name");
+                myProfile.avatar = localStorage.getItem("user_avatar") || "👽";
+                await refreshOwnerAccess();
+                document.getElementById("authModal").style.display = "none";
                 updateProfileUI();
                 initApp();
             } else {
+                document.getElementById("authModal").style.display = "none";
                 document.getElementById("setupName").value = myProfile.name;
                 document.getElementById("setupId").value = myProfile.username;
                 document.getElementById("setupModal").style.display = "flex";
+                await refreshOwnerAccess();
             }
             status.textContent = "";
         } catch (error) {
@@ -802,7 +811,6 @@
         document.getElementById('groupName').placeholder = type === 'group' ? 'نام گروه' : 'نام کانال';
         openModal('createGroupModal');
     }
-
     async function createGroup() {
         if (!requireLogin()) return;
         const name = document.getElementById('groupName').value.trim();
@@ -812,15 +820,16 @@
         if (button) button.disabled = true;
         try {
             const avatar = type === 'group' ? '👥' : '📢';
-            const result = await apiRequest('/chats', 'POST', { name, type, avatar, avatar_url: avatar });
-            const created = result.chat || result.data?.chat || result;
-            if (!result || result.error) throw new Error(result.error || 'پاسخ ساخت گفتگو معتبر نیست.');
+            const result = await apiRequest('/chats', 'POST', { name, type, avatar_url: avatar, bio: '' });
+            const created = result.chat || result.data?.chat || result.data || result;
+            if (!created || result.error) throw new Error(result.error || 'سرور گفتگو را ایجاد نکرد.');
             closeModal('createGroupModal');
             document.getElementById('groupName').value = '';
             await loadChats();
-            if (created.id) {
-                const found = chatCache.find(c => c.id === created.id) || created;
-                await openChat(found.id, found.name || name, found.avatar || found.avatar_url || avatar);
+            const chatId = created.id || created.chat_id;
+            if (chatId) {
+                const found = chatCache.find(c => c.id === chatId) || created;
+                await openChat(chatId, found.name || name, found.avatar || found.avatar_url || avatar);
             } else {
                 alert(type === 'group' ? 'گروه ساخته شد.' : 'کانال ساخته شد.');
             }
@@ -947,18 +956,37 @@
     // ================== ارسال و دریافت پیام ==================
     async function sendMessage() {
         if (!requireLogin()) return;
-        const text = document.getElementById('chatInput').value.trim(); if (!text || !currentChatId) return;
-        const payload = { chat_id: currentChatId, text, name: myProfile.name, avatar: myProfile.avatar, reply_to: replyTo ? { name: replyTo.name, text: replyTo.text } : null };
+        const input = document.getElementById('chatInput');
+        const content = input.value.trim();
+        if (!content || !currentChatId) return;
+        const payload = {
+            chat_id: currentChatId,
+            content,
+            reply_to: replyTo?.id || null
+        };
         try {
             await apiRequest('/messages', 'POST', payload);
-            document.getElementById('chatInput').value = ''; cancelReply(); await fetchMessages();
-        } catch(e) { alert('ارسال پیام ناموفق بود: ' + e.message); }
+            input.value = '';
+            cancelReply();
+            await fetchMessages();
+        } catch (e) {
+            alert('ارسال پیام ناموفق بود: ' + e.message);
+        }
     }
-
-    async function fetchMessages() {
-        if (!currentChatId) return;
-        try { const result = await apiRequest('/messages?chat_id=' + encodeURIComponent(currentChatId)); messages = Array.isArray(result.messages) ? result.messages : []; renderMessages(); }
-        catch(e) { messages = []; renderMessages(); alert('دریافت پیام‌ها ناموفق بود: ' + e.message); }
+    async function fetchMessages(silent = false) {
+        if (!currentChatId || messageFetchInProgress) return;
+        messageFetchInProgress = true;
+        const requestedChatId = currentChatId;
+        try {
+            const result = await apiRequest('/messages?chat_id=' + encodeURIComponent(requestedChatId), 'GET', null, 20000);
+            if (requestedChatId !== currentChatId) return;
+            messages = Array.isArray(result.messages) ? result.messages : [];
+            renderMessages();
+        } catch (e) {
+            if (!silent) alert('دریافت پیام‌ها ناموفق بود: ' + e.message);
+        } finally {
+            messageFetchInProgress = false;
+        }
     }
 
     function escapeHTML(value) { return String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch])); }
@@ -987,7 +1015,7 @@
             const sender = document.createElement('div'); sender.className = 'msg-sender-name'; sender.style.color = '#fff'; sender.textContent = msg.name || msg.username || 'کاربر';
             if (msg.role === 'owner' || (mine && serverRole === 'owner') || (currentChat && msg.sender_id === currentChat.owner_id)) { const badge = document.createElement('span'); badge.className = 'official-badge'; badge.textContent = 'مالک رسمی'; sender.appendChild(badge); }
             bubble.appendChild(sender);
-            if (msg.reply_to) { const reply = document.createElement('div'); reply.className = 'msg-reply-preview'; reply.textContent = '↩ ' + (msg.reply_to.name || 'کاربر') + ': ' + (msg.reply_to.text || ''); bubble.appendChild(reply); }
+            if (msg.reply_to) { const reply = document.createElement('div'); reply.className = 'msg-reply-preview'; const replyData = typeof msg.reply_to === 'object' ? msg.reply_to : messages.find(x => x.id === msg.reply_to); reply.textContent = '↩ ' + (replyData?.name || replyData?.username || 'پاسخ به پیام') + ': ' + (replyData?.content || replyData?.text || (typeof msg.reply_to === 'string' ? 'پیام قبلی' : '')); bubble.appendChild(reply); }
             const body = document.createElement('div'); body.className = 'msg-text'; body.textContent = msg.text || msg.content || ''; bubble.appendChild(body);
             const time = document.createElement('div'); time.className = 'msg-time'; const date = msg.created_at ? new Date(msg.created_at) : new Date(); time.textContent = (Number.isNaN(date.getTime()) ? '' : date.toLocaleTimeString('fa-IR',{hour:'2-digit',minute:'2-digit'})) + (msg.edited_at ? ' · ویرایش‌شده' : ''); bubble.appendChild(time);
             wrapper.appendChild(bubble);
@@ -1017,19 +1045,30 @@
         catch(e) { alert('سنجاق پیام انجام نشد: ' + e.message); }
     }
     async function editMessage() {
-        const msg = messages.find(m => m.id === selectedMsgId); if (!msg) return;
-        const next = prompt('متن ویرایش‌شده:', msg.text || msg.content || ''); if (next === null || !next.trim()) return;
-        try { await apiRequest('/messages/' + encodeURIComponent(selectedMsgId) + '/edit', 'POST', { text: next.trim() }); closeMsgMenu(); await fetchMessages(); }
-        catch(e) { alert('ویرایش پیام انجام نشد: ' + e.message); }
+        const msg = messages.find(m => m.id === selectedMsgId);
+        if (!msg) return;
+        const next = prompt('متن ویرایش‌شده:', msg.content || msg.text || '');
+        if (next === null || !next.trim()) return;
+        try {
+            await apiRequest('/messages/' + encodeURIComponent(selectedMsgId) + '/edit', 'POST', { content: next.trim() });
+            closeMsgMenu();
+            await fetchMessages();
+        } catch (e) {
+            alert('ویرایش پیام انجام نشد: ' + e.message);
+        }
     }
-
     function replyToMsg() {
         const msg = messages.find(m => m.id === selectedMsgId);
         if (!msg) return;
-        replyTo = { name: msg.name || msg.username || 'کاربر', text: msg.text || msg.content || '' };
+        replyTo = {
+            id: msg.id,
+            name: msg.name || msg.username || 'کاربر',
+            text: msg.content || msg.text || ''
+        };
         document.getElementById('reply-name').textContent = `پاسخ به ${replyTo.name}`;
         document.getElementById('reply-banner').classList.remove('hidden');
-        closeMsgMenu(); document.getElementById('chatInput').focus();
+        closeMsgMenu();
+        document.getElementById('chatInput').focus();
     }
 
     function cancelReply() {
@@ -1042,16 +1081,30 @@
         try { await apiRequest('/messages/' + encodeURIComponent(selectedMsgId) + '/delete', 'POST', {}); closeMsgMenu(); await fetchMessages(); }
         catch(e) { alert('حذف پیام انجام نشد: ' + e.message); }
     }
-
     async function openChat(id, name, emoji) {
-        currentChatId = id; currentChat = chatCache.find(c => c.id === id) || { id, name, type: 'group', avatar: emoji };
+        if (!id) return;
+        currentChatId = id;
+        currentChat = chatCache.find(c => c.id === id) || { id, name, type: 'group', avatar: emoji };
         document.getElementById('activeChatName').textContent = name || currentChat.name || 'گفتگو';
         setAvatarContent(document.getElementById('activeChatAvatar'), emoji || currentChat.avatar || '👥');
-        document.getElementById('chat-view').style.display = 'flex'; document.getElementById('mainHeader').style.display = 'none'; document.getElementById('chatListContainer').style.display = 'none';
+        document.getElementById('chat-view').style.display = 'flex';
+        document.getElementById('mainHeader').style.display = 'none';
+        document.getElementById('chatListContainer').style.display = 'none';
         await fetchMessages();
+        if (messageRefreshTimer) clearInterval(messageRefreshTimer);
+        messageRefreshTimer = setInterval(() => {
+            if (currentChatId && document.visibilityState !== 'hidden') fetchMessages(true);
+        }, 6000);
     }
-
     function closeChat() {
+        if (messageRefreshTimer) {
+            clearInterval(messageRefreshTimer);
+            messageRefreshTimer = null;
+        }
+        currentChatId = '';
+        currentChat = null;
+        messages = [];
+        cancelReply();
         document.getElementById('chat-view').style.display = 'none';
         document.getElementById('mainHeader').style.display = 'flex';
         document.getElementById('chatListContainer').style.display = 'block';
@@ -1121,7 +1174,6 @@
             alert("تأیید دسترسی مالک انجام نشد: " + error.message);
         }
     }
-
     async function loadOwnerReports() {
         const status = document.getElementById("ownerReportsStatus");
         const list = document.getElementById("ownerReportsList");
@@ -1129,36 +1181,44 @@
         list.innerHTML = "";
         try {
             const result = await apiRequest("/owner/reports");
-            const reports = result.reports || [];
-            status.textContent = reports.length ? `${reports.length} گزارش اخیر` : "گزارشی ثبت نشده است.";
+            const reports = Array.isArray(result.reports) ? result.reports : [];
+            status.textContent = reports.length ? `${reports.length} گزارش` : "گزارشی ثبت نشده است.";
             if (!reports.length) return;
             for (const report of reports) {
                 const card = document.createElement("div");
                 card.className = "rounded-xl border border-slate-600 p-3 text-sm";
                 const title = document.createElement("div");
                 title.className = "font-bold mb-1";
-                title.textContent = `گزارش ${report.status === "closed" ? "بسته‌شده" : "باز"}`;
+                const labels = { pending: "در انتظار بررسی", reviewed: "بررسی‌شده", resolved: "رسیدگی‌شده", rejected: "ردشده" };
+                title.textContent = `گزارش · ${labels[report.status] || report.status || "نامشخص"}`;
                 const detail = document.createElement("div");
                 detail.className = "text-gray-300 whitespace-pre-wrap break-words";
-                detail.textContent = `دلیل: ${report.reason}\nگزارش‌دهنده: ${report.reporter_username || report.reporter_id}\nشناسه کاربر هدف: ${report.target_user_id || "-"}\nشناسه چت: ${report.chat_id || "-"}\nشناسه پیام: ${report.message_id || "-"}\nتاریخ: ${report.created_at || "-"}`;
-                const action = document.createElement("button");
-                action.className = "mt-2 px-3 py-2 rounded-lg bg-slate-700 text-white";
-                action.textContent = report.status === "closed" ? "باز کردن مجدد" : "بستن گزارش";
-                action.onclick = () => updateOwnerReport(report.id, report.status === "closed" ? "open" : "closed");
-                card.append(title, detail, action);
+                detail.textContent = `دلیل: ${report.reason || "-"}\nگزارش‌دهنده: ${report.reporter_username || report.reporter_id || "-"}\nشناسه کاربر هدف: ${report.target_user_id || "-"}\nشناسه چت: ${report.chat_id || "-"}\nشناسه پیام: ${report.message_id || "-"}\nتاریخ: ${report.created_at || "-"}`;
+                const actions = document.createElement("div");
+                actions.className = "flex flex-wrap gap-2 mt-2";
+                for (const [nextStatus, label] of [["reviewed", "بررسی شد"], ["resolved", "رسیدگی شد"], ["rejected", "رد گزارش"]]) {
+                    if (report.status === nextStatus) continue;
+                    const action = document.createElement("button");
+                    action.className = "px-3 py-2 rounded-lg bg-slate-700 text-white";
+                    action.textContent = label;
+                    action.onclick = () => updateOwnerReport(report.id, nextStatus);
+                    actions.appendChild(action);
+                }
+                card.append(title, detail, actions);
                 list.appendChild(card);
             }
         } catch (error) {
             status.textContent = "خطا در دریافت گزارش‌ها: " + error.message;
         }
     }
-
     async function updateOwnerReport(id, status) {
         const info = document.getElementById("ownerReportsStatus");
+        const allowed = ["pending", "reviewed", "resolved", "rejected"];
+        if (!allowed.includes(status)) return;
         info.textContent = "در حال ذخیره وضعیت...";
         try {
             await apiRequest("/owner/reports/" + encodeURIComponent(id), "POST", { status });
-            info.textContent = "وضعیت گزارش در پایگاه داده ذخیره شد.";
+            info.textContent = "وضعیت گزارش ذخیره شد.";
             await loadOwnerReports();
         } catch (error) {
             info.textContent = "خطا: " + error.message;
