@@ -160,6 +160,7 @@
 <div id="msgActionMenu">
     <button onclick="replyToMsg()"><i class="fas fa-reply"></i> پاسخ</button>
     <button id="pinActionBtn" onclick="pinMessage()"><i class="fas fa-thumbtack"></i> سنجاق کردن</button>
+    <button onclick="reportSelectedMessage()"><i class="fas fa-flag"></i> گزارش پیام</button>
     <button id="deleteActionBtn" class="danger" onclick="deleteMsg()"><i class="fas fa-trash"></i> حذف پیام</button>
 </div>
 
@@ -224,6 +225,21 @@
     </div>
 </div>
 
+<!-- پنل مالک و گزارش‌ها -->
+<div id="ownerPanelModal" class="modal-overlay">
+  <div class="modal-content" style="max-width:560px;max-height:85dvh;overflow:auto">
+    <h2 class="text-xl font-bold mb-3 text-center">پنل مالک | گزارش‌ها</h2>
+    <p class="text-xs text-gray-400 mb-3">این پنل فقط گزارش‌ها و شناسه‌های مرتبط را نشان می‌دهد و به پیام‌های خصوصی دسترسی ندارد.</p>
+    <div class="flex gap-2 mb-3">
+      <button onclick="loadOwnerReports()" class="flex-1 bg-indigo-600 text-white py-2 rounded-xl">بروزرسانی گزارش‌ها</button>
+      <button onclick="claimOwnerRole()" class="flex-1 bg-amber-600 text-white py-2 rounded-xl">فعال‌سازی مالک</button>
+    </div>
+    <div id="ownerReportsStatus" class="text-sm text-center text-gray-300 mb-2"></div>
+    <div id="ownerReportsList" class="space-y-2"></div>
+    <button onclick="closeModal('ownerPanelModal')" class="w-full mt-4 text-gray-400 text-sm">بستن</button>
+  </div>
+</div>
+
 <!-- اپلیکیشن -->
 <div class="app-container">
     <header class="header" id="mainHeader">
@@ -234,6 +250,7 @@
             <h1 class="font-bold text-lg">کهکشان چت</h1>
         </div>
         <div class="flex gap-2">
+            <button id="ownerPanelBtn" onclick="openOwnerPanel()" class="icon-btn text-amber-400" style="display:none" title="پنل مالک"><i class="fas fa-shield-alt"></i></button>
             <a href="https://rubika.ir/aihoshyar" target="_blank" class="icon-btn text-blue-500" title="کانال روبیکا">
                 <i class="fas fa-paper-plane"></i>
             </a>
@@ -287,6 +304,7 @@
     // احراز هویت از طریق Cloudflare Worker؛ هیچ کلید محرمانه‌ای در فایل عمومی نیست.
     const API_BASE = "https://galaxy-chat-api.s90138245.workers.dev";
     let authToken = sessionStorage.getItem("galaxy_auth_token") || "";
+    let serverRole = "user";
 
     let myProfile = {
         id: localStorage.getItem('user_id') || "",
@@ -487,8 +505,8 @@
         }
     }
 
-    // فعلاً چت‌ها و پیام‌ها فقط روی همین دستگاه ذخیره می‌شوند.
-    // API سرور در حال حاضر فقط ثبت‌نام/ورود را دارد؛ همگام‌سازی چت‌ها بعداً اضافه می‌شود.
+    // چت‌ها و پیام‌ها فعلاً فقط روی همین دستگاه ذخیره می‌شوند.
+    // گزارش‌ها از طریق Worker در D1 ثبت و در صورت تنظیم صحیح به JSONBin همگام می‌شوند.
     const LOCAL_DB_KEY = "galaxy_local_demo_db";
     async function fetchJSONBin() {
         try {
@@ -547,6 +565,8 @@
             sessionStorage.setItem("galaxy_auth_token", authToken);
 
             myProfile.id = result.user.id;
+            serverRole = result.user.role || "user";
+            document.getElementById("ownerPanelBtn").style.display = serverRole === "owner" ? "flex" : "none";
             myProfile.username = "@" + result.user.username;
             if (!myProfile.name || localStorage.getItem("auth_user_id") !== result.user.id) {
                 myProfile.name = result.user.username;
@@ -578,6 +598,8 @@
         try {
             const result = await apiRequest("/auth/me");
             myProfile.id = result.user.id;
+            serverRole = result.user.role || "user";
+            document.getElementById("ownerPanelBtn").style.display = serverRole === "owner" ? "flex" : "none";
             myProfile.username = "@" + result.user.username;
             if (localStorage.getItem("auth_user_id") !== result.user.id) {
                 myProfile.name = result.user.username;
@@ -868,6 +890,98 @@
         document.getElementById('chat-view').style.display = 'none';
         document.getElementById('mainHeader').style.display = 'flex';
         document.getElementById('chatListContainer').style.display = 'block';
+    }
+
+    // ================== گزارش پیام و پنل مالک ==================
+    async function reportSelectedMessage() {
+        const msg = messages.find(m => m.id === selectedMsgId);
+        closeMsgMenu();
+        if (!msg) return;
+        const reason = prompt("دلیل گزارش این پیام را بنویسید:");
+        if (!reason || reason.trim().length < 3) return;
+        try {
+            const result = await apiRequest("/reports", "POST", {
+                target_user_id: msg.user_id || null,
+                chat_id: msg.chat_id || currentChatId || null,
+                message_id: msg.id,
+                reason: reason.trim().slice(0, 500)
+            });
+            alert(result.jsonbin_synced
+                ? "گزارش ثبت شد و در JSONBin همگام شد."
+                : "گزارش در دیتابیس ثبت شد، اما همگام‌سازی JSONBin موفق نبود: " + (result.jsonbin_message || "نامشخص"));
+        } catch (error) {
+            alert("ثبت گزارش ناموفق بود: " + error.message);
+        }
+    }
+
+    async function claimOwnerRole() {
+        const key = prompt("کلید فعال‌سازی مالک را وارد کنید:");
+        if (!key) return;
+        const status = document.getElementById("ownerReportsStatus");
+        status.textContent = "در حال بررسی کلید...";
+        try {
+            const result = await apiRequest("/owner/claim", "POST", { key });
+            serverRole = result.role || "owner";
+            document.getElementById("ownerPanelBtn").style.display = "flex";
+            status.textContent = "نقش مالک فعال شد.";
+            await loadOwnerReports();
+        } catch (error) {
+            status.textContent = error.message;
+        }
+    }
+
+    function openOwnerPanel() {
+        if (serverRole !== "owner") {
+            alert("دسترسی مالک ندارید.");
+            return;
+        }
+        openModal("ownerPanelModal");
+        loadOwnerReports();
+    }
+
+    async function loadOwnerReports() {
+        const status = document.getElementById("ownerReportsStatus");
+        const list = document.getElementById("ownerReportsList");
+        status.textContent = "در حال دریافت گزارش‌ها...";
+        list.innerHTML = "";
+        try {
+            const result = await apiRequest("/owner/reports");
+            const reports = result.reports || [];
+            status.textContent = reports.length ? `${reports.length} گزارش اخیر` : "گزارشی ثبت نشده است.";
+            if (!reports.length) return;
+            for (const report of reports) {
+                const card = document.createElement("div");
+                card.className = "rounded-xl border border-slate-600 p-3 text-sm";
+                const title = document.createElement("div");
+                title.className = "font-bold mb-1";
+                title.textContent = `گزارش ${report.status === "closed" ? "بسته‌شده" : "باز"}`;
+                const detail = document.createElement("div");
+                detail.className = "text-gray-300 whitespace-pre-wrap break-words";
+                detail.textContent = `دلیل: ${report.reason}\nگزارش‌دهنده: ${report.reporter_username || report.reporter_id}\nشناسه کاربر هدف: ${report.target_user_id || "-"}\nشناسه چت: ${report.chat_id || "-"}\nشناسه پیام: ${report.message_id || "-"}\nتاریخ: ${report.created_at || "-"}`;
+                const action = document.createElement("button");
+                action.className = "mt-2 px-3 py-2 rounded-lg bg-slate-700 text-white";
+                action.textContent = report.status === "closed" ? "باز کردن مجدد" : "بستن گزارش";
+                action.onclick = () => updateOwnerReport(report.id, report.status === "closed" ? "open" : "closed");
+                card.append(title, detail, action);
+                list.appendChild(card);
+            }
+        } catch (error) {
+            status.textContent = "خطا در دریافت گزارش‌ها: " + error.message;
+        }
+    }
+
+    async function updateOwnerReport(id, status) {
+        const info = document.getElementById("ownerReportsStatus");
+        info.textContent = "در حال ذخیره وضعیت...";
+        try {
+            const result = await apiRequest("/owner/reports/" + encodeURIComponent(id), "POST", { status });
+            info.textContent = result.jsonbin_synced
+                ? "وضعیت گزارش ذخیره و در JSONBin همگام شد."
+                : "وضعیت در D1 ذخیره شد؛ همگام‌سازی JSONBin انجام نشد.";
+            await loadOwnerReports();
+        } catch (error) {
+            info.textContent = "خطا: " + error.message;
+        }
     }
 
     // ================== ستاره‌های متحرک ==================
