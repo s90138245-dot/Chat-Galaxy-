@@ -229,10 +229,10 @@ async function getMessageWithSender(row) {
     id: row.$id,
     text: content,
     content: content,
-    username: sender ? sender.username : "کاربر حذف‌شده",
-    name: sender ? (sender.display_name || sender.username) : "کاربر حذف‌شده",
-    sender_name: sender ? (sender.display_name || sender.username) : "کاربر حذف‌شده",
-    sender_username: sender ? sender.username : "",
+    username: sender ? sender.username : (String(row.sender_id || "").startsWith("guest_") ? "مهمان" : "کاربر حذف‌شده"),
+    name: sender ? (sender.display_name || sender.username) : (String(row.sender_id || "").startsWith("guest_") ? "مهمان" : "کاربر حذف‌شده"),
+    sender_name: sender ? (sender.display_name || sender.username) : (String(row.sender_id || "").startsWith("guest_") ? "مهمان" : "کاربر حذف‌شده"),
+    sender_username: sender ? sender.username : (String(row.sender_id || "").startsWith("guest_") ? "مهمان" : ""),
     avatar: sender ? (sender.avatar_url || "👽") : "👽",
     sender_avatar: sender ? (sender.avatar_url || "👽") : "👽",
     role: sender ? (sender.role || "user") : "user",
@@ -721,15 +721,21 @@ export default async ({ req, res, log, error }) => {
     }
 
     if (path === "/messages" && method === "POST") {
-      const user = await getUser(req);
-      if (!user) return respond({ error: "ابتدا وارد حساب شوید." }, 401);
       const body = await readBody(req);
+      let user = await getUser(req);
+      const guestId = String(body.guest_id || "");
+      const isGuest = !user && /^guest_[a-f0-9]{24,64}$/.test(guestId);
+      if (!user && isGuest) user = { id: guestId, username: "مهمان", display_name: "مهمان", role: "guest" };
+      if (!user) return respond({ error: "برای ارسال پیام، حساب بسازید یا به‌صورت مهمان وارد شوید." }, 401);
       const chatId = String(body.chat_id || "");
       const content = String(body.content ?? body.text ?? "").trim();
       if (!chatId) return respond({ error: "شناسه گفتگو ارسال نشده است." }, 400);
-      if (!content || content.length > 10000) return respond({ error: "متن پیام خالی یا بیش از حد طولانی است." }, 400);
+      if (!content || content.length > (isGuest ? 2000 : 10000)) return respond({ error: "متن پیام خالی یا بیش از حد مجاز است." }, 400);
       const chat = await getChat(chatId);
       if (!chat) return respond({ error: "گفتگو پیدا نشد." }, 404);
+      if (isGuest && (chat.type === "private" || chat.type === "channel" || chat.is_private)) {
+        return respond({ error: "مهمان فقط می‌تواند در گروه‌های عمومی پیام بفرستد." }, 403);
+      }
       let member = await membership(chatId, user.id);
       if (!member && chat.type === "private") return respond({ error: "عضو این گفتگو نیستید." }, 403);
       if (!member) {
