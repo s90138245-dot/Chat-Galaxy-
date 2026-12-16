@@ -85,6 +85,8 @@ async function appwrite(path, method, body) {
   if (!response.ok) {
     const err = new Error(data.message || data.error || ("Appwrite HTTP " + response.status));
     err.status = response.status;
+    err.type = data.type || null;
+    err.code = data.code || response.status;
     throw err;
   }
   return data;
@@ -609,11 +611,23 @@ export default async ({ req, res, log, error }) => {
 
     return respond({ error: "مسیر موردنظر پیدا نشد.", path: path, method: method }, 404);
   } catch (e) {
-    if (error) error("Galaxy Chat API: " + String(e && e.message ? e.message : e));
+    const errorId = randomId(6);
     const status = e && e.status >= 400 && e.status < 500 ? e.status : 500;
+    const diagnostic = {
+      errorId,
+      method: req.method || "",
+      path: req.path || "",
+      status,
+      message: String(e && e.message ? e.message : e),
+      type: e && e.type ? e.type : null,
+      code: e && e.code ? e.code : null,
+      stack: e && e.stack ? String(e.stack).slice(0, 5000) : null
+    };
+    if (error) error("Galaxy Chat API diagnostic: " + JSON.stringify(diagnostic));
     return res.json({
       error: status === 500 ? "خطای داخلی سرور" : (e.message || "درخواست نامعتبر است."),
-      detail: status === 500 ? "درخواست در سرور پردازش نشد. لاگ تابع را بررسی کنید." : (e.message || "")
+      detail: status === 500 ? "درخواست در سرور پردازش نشد. شناسه خطا: " + errorId : (e.message || ""),
+      errorId
     }, status, headers);
   }
 };
