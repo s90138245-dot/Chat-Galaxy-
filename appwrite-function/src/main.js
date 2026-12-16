@@ -585,6 +585,7 @@ export default async ({ req, res, log, error }) => {
       uploadForm.append("fileId", fileId);
       uploadForm.append("file", new Blob([await file.arrayBuffer()], { type: mime }), String(file.name || "avatar").replace(/[\\/\r\n]/g, "_").slice(0, 100));
       const key = process.env.APPWRITE_API_KEY;
+      if (!key) return respond({ error: "کلید دسترسی فایل‌های سرور تنظیم نشده است." }, 500);
       const uploaded = await fetch(APPWRITE_ENDPOINT + "/storage/buckets/" + encodeURIComponent(bucketId) + "/files", {
         method: "POST",
         headers: { "X-Appwrite-Project": APPWRITE_PROJECT_ID, "X-Appwrite-Key": key, "Accept": "application/json" },
@@ -621,6 +622,7 @@ export default async ({ req, res, log, error }) => {
       uploadForm.append("fileId", fileId);
       uploadForm.append("file", new Blob([await file.arrayBuffer()], { type: mime }), String(file.name || "group-avatar").replace(/[\\/\r\n]/g, "_").slice(0, 100));
       const key = process.env.APPWRITE_API_KEY;
+      if (!key) return respond({ error: "کلید دسترسی فایل‌های سرور تنظیم نشده است." }, 500);
       const uploaded = await fetch(APPWRITE_ENDPOINT + "/storage/buckets/" + encodeURIComponent(bucketId) + "/files", {
         method: "POST",
         headers: { "X-Appwrite-Project": APPWRITE_PROJECT_ID, "X-Appwrite-Key": key, "Accept": "application/json" },
@@ -635,29 +637,11 @@ export default async ({ req, res, log, error }) => {
       return respond({ status: "ok", avatar_url: avatarUrl });
     }
 
-    // نمایش عمومی تصاویر ذخیره‌شده در فضای Appwrite
+    // ارائه امن و یکپارچه تصاویر پروفایل و گروه از Appwrite Storage
     match = path.match(/^\/avatars\/([^/]+)$/);
     if (match && method === "GET") {
       const fileId = decodeURIComponent(match[1]);
-      const key = process.env.APPWRITE_API_KEY;
-      const fileResponse = await fetch(APPWRITE_ENDPOINT + "/storage/buckets/6b22c3e300204dd1e2d0/files/" + encodeURIComponent(fileId) + "/view", {
-        headers: { "X-Appwrite-Project": APPWRITE_PROJECT_ID, "X-Appwrite-Key": key }
-      });
-      if (!fileResponse.ok) return respond({ error: "تصویر پیدا نشد." }, fileResponse.status);
-      const bytes = await fileResponse.arrayBuffer();
-      return new Response(bytes, { status: 200, headers: {
-        ...headers,
-        "Content-Type": fileResponse.headers.get("content-type") || "image/jpeg",
-        "Content-Length": String(bytes.byteLength),
-        "Cache-Control": "public, max-age=86400",
-        "X-Content-Type-Options": "nosniff"
-      }});
-    }
-
-    // ارائه عمومی عکس‌های پروفایل و گروه؛ فایل‌ها در Storage نگهداری می‌شوند.
-    const avatarMatch = path.match(/^\/avatars\/([^/]+)$/);
-    if (avatarMatch && method === "GET") {
-      const fileId = decodeURIComponent(avatarMatch[1]);
+      if (!/^[a-f0-9]{32}$/.test(fileId)) return respond({ error: "شناسه تصویر معتبر نیست." }, 400);
       const bucketId = "6b22c3e300204dd1e2d0";
       const key = process.env.APPWRITE_API_KEY;
       if (!key) return respond({ error: "کلید دسترسی فایل‌های سرور تنظیم نشده است." }, 500);
@@ -670,6 +654,7 @@ export default async ({ req, res, log, error }) => {
       }
       const bytes = await fileResponse.arrayBuffer();
       const contentType = fileResponse.headers.get("content-type") || "application/octet-stream";
+      if (!/^image\/(jpeg|png|webp)$/i.test(contentType)) return respond({ error: "نوع فایل ذخیره‌شده تصویر معتبر نیست." }, 415);
       return new Response(bytes, { status: 200, headers: {
         ...headers,
         "Content-Type": contentType,
