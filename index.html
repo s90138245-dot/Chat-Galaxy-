@@ -203,12 +203,25 @@
         <img id="profileAvatarPreview" alt="پیش‌نمایش عکس پروفایل" style="display:none;width:84px;height:84px;object-fit:cover;border-radius:50%;margin:0 auto 12px">
         <input type="text" id="profName" placeholder="نام شما" class="w-full bg-slate-800 text-white rounded-xl p-3 mb-3 border border-slate-700 outline-none">
         <input type="text" id="profId" placeholder="آیدی (مثلاً @ali)" class="w-full bg-slate-800 text-white rounded-xl p-3 mb-3 border border-slate-700 outline-none" dir="ltr">
-        
+        <label class="block text-sm text-gray-300 mb-1">بیوگرافی</label>
+        <textarea id="profBio" maxlength="300" rows="3" placeholder="درباره خودت بنویس..." class="w-full bg-slate-800 text-white rounded-xl p-3 mb-3 border border-slate-700 outline-none resize-y"></textarea>
         <button onclick="saveProfile()" class="w-full bg-indigo-600 text-white py-3 rounded-xl font-bold hover:bg-indigo-700 transition">ذخیره</button>
         <button id="ownerClaimBtn" onclick="claimOwnerRole()" style="display:none" class="w-full mt-3 bg-amber-600 text-white py-3 rounded-xl font-bold">راه‌اندازی مالک با کلید اصلی</button>
         <div id="ownerClaimStatus" class="text-xs text-center text-gray-300 mt-2"></div>
         <button onclick="closeModal('profileModal')" class="w-full mt-2 text-gray-400 text-sm">لغو</button>
     </div>
+</div>
+
+<div id="publicProfileModal" class="modal-overlay">
+  <div class="modal-content" style="max-width:380px;text-align:center">
+    <div id="publicProfileAvatar" class="chat-avatar" style="width:100px;height:100px;margin:0 auto 12px;font-size:42px"></div>
+    <h2 id="publicProfileName" class="text-xl font-bold"></h2>
+    <p id="publicProfileUsername" class="text-sm text-indigo-300 mt-1" dir="ltr"></p>
+    <p id="publicProfileBio" class="text-sm text-gray-300 whitespace-pre-wrap break-words my-4"></p>
+    <p id="publicProfileStatus" class="text-xs text-gray-400 mb-2"></p>
+    <button id="publicProfileMessageBtn" onclick="messageProfileUser()" class="w-full bg-indigo-600 text-white py-3 rounded-xl font-bold">ارسال پیام خصوصی</button>
+    <button onclick="closeModal('publicProfileModal')" class="w-full mt-2 text-gray-400 text-sm">بستن</button>
+  </div>
 </div>
 
 <!-- مودال تم‌ها و جایزه‌ها -->
@@ -292,7 +305,7 @@
 <div class="app-container">
     <header class="header" id="mainHeader">
         <div class="flex items-center gap-3">
-            <div id="mainAvatar" onclick="openModal('themesModal')" class="w-10 h-10 rounded-full bg-gradient-to-tr from-indigo-500 to-purple-500 flex items-center justify-center text-2xl cursor-pointer overflow-hidden border-2 border-indigo-400">
+            <div id="mainAvatar" onclick="openModal('profileModal')" class="w-10 h-10 rounded-full bg-gradient-to-tr from-indigo-500 to-purple-500 flex items-center justify-center text-2xl cursor-pointer overflow-hidden border-2 border-indigo-400">
                 👽
             </div>
             <h1 class="font-bold text-lg">کهکشان چت</h1>
@@ -329,7 +342,7 @@
                     <div class="text-[10px] text-green-400">آنلاین</div>
                 </div>
             </div>
-            <button onclick="startVoiceCall()" class="icon-btn text-green-400"><i class="fas fa-phone"></i></button>
+            <button id="editCurrentChatBtn" onclick="editCurrentChat()" class="icon-btn text-indigo-300" style="display:none" title="ویرایش گروه"><i class="fas fa-pen"></i></button>
         </div>
 
         <div class="chat-messages" id="chatMessagesBox"></div>
@@ -683,8 +696,15 @@
             authToken = result.token;
             localStorage.setItem("galaxy_auth_token", authToken);
             myProfile.id = result.user.id;
-            serverRole = result.user.role === "owner" ? "owner" : "user";
+            myProfile.name = result.user.display_name || result.user.username;
             myProfile.username = "@" + result.user.username;
+            myProfile.avatar = result.user.avatar_url || "👽";
+            myProfile.bio = result.user.bio || "";
+            localStorage.setItem("user_name", myProfile.name);
+            localStorage.setItem("user_username", myProfile.username);
+            localStorage.setItem("user_avatar", myProfile.avatar);
+            localStorage.setItem("user_bio", myProfile.bio);
+            serverRole = result.user.role === "owner" ? "owner" : "user";
             if (!isSameAccount) {
                 myProfile.name = result.user.username;
                 myProfile.avatar = "👽";
@@ -750,6 +770,14 @@
         try {
             const result = await apiRequest("/auth/me");
             myProfile.id = result.user.id;
+            myProfile.name = result.user.display_name || result.user.username || myProfile.name;
+            myProfile.username = "@" + result.user.username;
+            myProfile.avatar = result.user.avatar_url || myProfile.avatar || "👽";
+            myProfile.bio = result.user.bio || "";
+            localStorage.setItem("user_name", myProfile.name);
+            localStorage.setItem("user_username", myProfile.username);
+            localStorage.setItem("user_avatar", myProfile.avatar);
+            localStorage.setItem("user_bio", myProfile.bio);
             serverRole = result.user.role === "owner" ? "owner" : "user";
             document.getElementById("ownerPanelBtn").style.display = "none";
             myProfile.username = "@" + result.user.username;
@@ -807,24 +835,34 @@
         }
     }
 
-    function createInitialProfile() {
+    async function createInitialProfile() {
         const name = document.getElementById('setupName').value.trim();
         const id = document.getElementById('setupId').value.trim();
         if(!name || !id) return alert("اسم و آیدی را وارد کنید");
-
         if (!authToken || !myProfile.id) return alert("ابتدا وارد حساب کاربری شو.");
-        myProfile.name = name; myProfile.username = id; myProfile.avatar = tempSetupEmoji;
-        localStorage.setItem('user_id', myProfile.id); localStorage.setItem('user_name', myProfile.name);
-        localStorage.setItem('user_username', myProfile.username); localStorage.setItem('user_avatar', myProfile.avatar);
-
-        document.getElementById('setupModal').style.display = 'none';
-        updateProfileUI(); initApp();
+        try {
+            const saved = await apiRequest('/profile', 'POST', { display_name: name, username: id, bio: '' });
+            myProfile.name = saved.user.display_name || name;
+            myProfile.username = '@' + saved.user.username;
+            myProfile.avatar = tempSetupEmoji;
+            myProfile.bio = saved.user.bio || '';
+            localStorage.setItem('user_id', myProfile.id);
+            localStorage.setItem('user_name', myProfile.name);
+            localStorage.setItem('user_username', myProfile.username);
+            localStorage.setItem('user_avatar', myProfile.avatar);
+            localStorage.setItem('user_bio', myProfile.bio);
+            document.getElementById('setupModal').style.display = 'none';
+            updateProfileUI();
+            initApp();
+        } catch (error) { alert('ذخیره پروفایل اولیه ناموفق بود: ' + error.message); }
     }
 
     function updateProfileUI() {
         setAvatarContent(document.getElementById('mainAvatar'), myProfile.avatar); 
         document.getElementById('profName').value = myProfile.name;
         document.getElementById('profId').value = myProfile.username;
+        const bioInput = document.getElementById('profBio');
+        if (bioInput) bioInput.value = myProfile.bio || '';
         document.querySelectorAll('#profileEmojiGrid .emoji-option').forEach(e => {
             if(e.textContent === myProfile.avatar) e.classList.add('selected');
             else e.classList.remove('selected');
@@ -832,11 +870,18 @@
     }
 
     async function saveProfile() {
-        myProfile.name = document.getElementById('profName').value || "کاربر";
-        myProfile.username = document.getElementById('profId').value || "user";
-        myProfile.avatar = tempProfileEmoji;
+        const displayName = document.getElementById('profName').value.trim() || "کاربر";
+        const username = document.getElementById('profId').value.trim();
+        const bio = document.getElementById('profBio').value.trim();
         const file = document.getElementById('profileAvatarFile')?.files?.[0];
+        const button = document.querySelector('#profileModal button[onclick="saveProfile()"]');
+        if (button) button.disabled = true;
         try {
+            const saved = await apiRequest('/profile', 'POST', { display_name: displayName, username, bio });
+            myProfile.name = saved.user.display_name || displayName;
+            myProfile.username = '@' + (saved.user.username || username.replace(/^@/, ''));
+            myProfile.bio = saved.user.bio || '';
+            myProfile.avatar = saved.user.avatar_url || myProfile.avatar || tempProfileEmoji;
             if (file) {
                 const uploaded = await uploadAvatarFile('/profile/avatar', file);
                 myProfile.avatar = uploaded.avatar_url;
@@ -844,13 +889,55 @@
             localStorage.setItem('user_name', myProfile.name);
             localStorage.setItem('user_username', myProfile.username);
             localStorage.setItem('user_avatar', myProfile.avatar);
+            localStorage.setItem('user_bio', myProfile.bio);
             updateProfileUI();
             closeModal('profileModal');
-            alert("پروفایل ذخیره شد.");
+            alert('پروفایل در سرور ذخیره شد.');
         } catch (error) {
-            alert("ذخیره عکس پروفایل ناموفق بود: " + error.message);
+            alert('ذخیره پروفایل ناموفق بود: ' + error.message);
+        } finally {
+            if (button) button.disabled = false;
         }
     }
+
+    let viewedProfileUser = null;
+    async function openUserProfile(userId) {
+        if (!userId || !requireLogin()) return;
+        try {
+            const result = await apiRequest('/users/' + encodeURIComponent(userId));
+            const user = result.user;
+            if (!user) throw new Error('پروفایل پیدا نشد.');
+            viewedProfileUser = user;
+            setAvatarContent(document.getElementById('publicProfileAvatar'), user.avatar_url || '👽');
+            document.getElementById('publicProfileName').textContent = user.display_name || user.username || 'کاربر';
+            document.getElementById('publicProfileUsername').textContent = '@' + (user.username || '');
+            document.getElementById('publicProfileBio').textContent = user.bio || 'این کاربر هنوز بیویی ننوشته است.';
+            document.getElementById('publicProfileStatus').textContent = '';
+            document.getElementById('publicProfileMessageBtn').style.display = user.id === myProfile.id ? 'none' : 'block';
+            openModal('publicProfileModal');
+        } catch (error) {
+            alert('دریافت پروفایل ناموفق بود: ' + error.message);
+        }
+    }
+    async function messageProfileUser() {
+        if (!viewedProfileUser || viewedProfileUser.id === myProfile.id) return;
+        const button = document.getElementById('publicProfileMessageBtn');
+        button.disabled = true;
+        try {
+            const result = await apiRequest('/dm/' + encodeURIComponent(viewedProfileUser.id), 'POST', {});
+            const chat = result.chat;
+            if (!chat || !chat.id) throw new Error('گفتگوی خصوصی ساخته نشد.');
+            const index = chatCache.findIndex(item => item.id === chat.id);
+            if (index >= 0) chatCache[index] = chat; else chatCache.push(chat);
+            closeModal('publicProfileModal');
+            await openChat(chat.id, viewedProfileUser.display_name || viewedProfileUser.username, viewedProfileUser.avatar_url || '👽');
+        } catch (error) {
+            alert('شروع پیام خصوصی ناموفق بود: ' + error.message);
+        } finally {
+            button.disabled = false;
+        }
+    }
+    function editCurrentChat() { if (currentChat) editChat(currentChat); }
 
     function previewAvatarFile(input, previewId) {
         const file = input.files && input.files[0];
@@ -1263,13 +1350,19 @@
             const uid = msg.sender_id || msg.user_id || msg.id || 'guest';
             const color = getUserColor(uid);
             const container = document.createElement('div'); container.className = 'msg-container ' + (mine ? 'mine' : 'other');
-            const avatar = document.createElement('div'); avatar.className = 'msg-avatar'; setAvatarContent(avatar, msg.avatar || '👽');
+            const avatar = document.createElement('div'); avatar.className = 'msg-avatar'; setAvatarContent(avatar, msg.avatar || msg.sender_avatar || '👽');
+            avatar.style.cursor = 'pointer';
+            avatar.title = 'نمایش پروفایل';
+            avatar.onclick = () => openUserProfile(uid);
             const wrapper = document.createElement('div'); wrapper.className = 'msg-content-wrapper';
             const bubble = document.createElement('div'); bubble.className = 'msg-bubble' + (msg.is_pinned ? ' msg-pinned' : '');
             bubble.style.setProperty('--msg-color', color);
             bubble.style.background = mine ? 'linear-gradient(135deg,' + color + ',#4338ca)' : 'linear-gradient(135deg,' + color + 'e8,' + color + 'aa)';
             bubble.style.boxShadow = '0 0 7px ' + color + '88, 0 0 18px ' + color + '44';
-            const sender = document.createElement('div'); sender.className = 'msg-sender-name'; sender.style.color = '#fff'; sender.textContent = msg.name || msg.username || 'کاربر';
+            const sender = document.createElement('div'); sender.className = 'msg-sender-name'; sender.style.color = '#fff'; sender.textContent = msg.name || msg.sender_name || msg.username || 'کاربر';
+            sender.style.cursor = 'pointer';
+            sender.title = 'نمایش پروفایل';
+            sender.onclick = () => openUserProfile(uid);
             if (msg.role === 'owner' || (mine && serverRole === 'owner') || (currentChat && msg.sender_id === currentChat.owner_id)) { const badge = document.createElement('span'); badge.className = 'official-badge'; badge.textContent = 'مالک رسمی'; sender.appendChild(badge); }
             bubble.appendChild(sender);
             if (msg.reply_to) { const reply = document.createElement('div'); reply.className = 'msg-reply-preview'; const replyData = typeof msg.reply_to === 'object' ? msg.reply_to : messages.find(x => x.id === msg.reply_to); reply.textContent = '↩ ' + (replyData?.name || replyData?.username || 'پاسخ به پیام') + ': ' + (replyData?.content || replyData?.text || (typeof msg.reply_to === 'string' ? 'پیام قبلی' : '')); bubble.appendChild(reply); }
@@ -1366,7 +1459,9 @@
         currentChatId = id;
         currentChat = chatCache.find(c => c.id === id) || { id, name, type: 'group', avatar: emoji };
         document.getElementById('activeChatName').textContent = name || currentChat.name || 'گفتگو';
-        setAvatarContent(document.getElementById('activeChatAvatar'), emoji || currentChat.avatar || '👥');
+        setAvatarContent(document.getElementById('activeChatAvatar'), emoji || currentChat.avatar_url || currentChat.avatar || '👥');
+        const editButton = document.getElementById('editCurrentChatBtn');
+        if (editButton) editButton.style.display = isChatManager(currentChat) && currentChat.type !== 'private' ? 'flex' : 'none';
         document.getElementById('chat-view').style.display = 'flex';
         document.getElementById('mainHeader').style.display = 'none';
         document.getElementById('chatListContainer').style.display = 'none';
