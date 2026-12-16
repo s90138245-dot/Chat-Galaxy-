@@ -125,21 +125,15 @@
 
 
 <!-- ورود و ثبت‌نام -->
-<div id="authModal" class="modal-overlay" style="display:flex; z-index:600;">
+<div id="authModal" class="modal-overlay" style="display:none; z-index:600;">
   <div class="modal-content">
     <div class="text-4xl text-center mb-3">🌌</div>
-    <h2 class="text-xl font-bold text-center mb-2">ورود به کهکشان چت</h2>
-    <p class="text-xs text-gray-400 text-center mb-4">برای ادامه وارد حساب شو یا حساب جدید بساز.</p>
+    <h2 class="text-xl font-bold text-center mb-2">ساخت حساب اختیاری</h2>
+    <p class="text-xs text-gray-400 text-center mb-4">بدون حساب هم می‌توانی وارد گفتگوهای عمومی شوی.</p>
     <input id="authUsername" type="text" autocomplete="username" placeholder="نام کاربری انگلیسی (بدون @)" class="w-full bg-slate-800 text-white rounded-xl p-3 mb-3 border border-slate-700 outline-none text-left" dir="ltr">
     <input id="authPassword" type="password" autocomplete="current-password" placeholder="رمز عبور (حداقل ۱۰ نویسه)" class="w-full bg-slate-800 text-white rounded-xl p-3 mb-3 border border-slate-700 outline-none text-left" dir="ltr">
-    <button id="authSubmitBtn" onclick="submitAuth('login')" class="w-full bg-indigo-600 text-white py-3 rounded-xl font-bold mb-2">ورود</button>
-    <button onclick="submitAuth('register')" class="w-full bg-purple-700 text-white py-3 rounded-xl font-bold mb-3">ساخت حساب کاربری</button>
-    <div class="border-t border-slate-600 pt-3 mt-2">
-      <p class="text-sm font-bold text-amber-300 text-center mb-2">ساخت حساب مالک اصلی</p>
-      <input id="ownerRegKey" type="password" autocomplete="off" placeholder="کلید اصلی مالک" class="w-full bg-slate-800 text-white rounded-xl p-3 mb-2 border border-amber-500/50 outline-none text-left" dir="ltr">
-      <button id="ownerRegBtn" onclick="registerOwnerAccount()" class="w-full bg-amber-600 text-white py-3 rounded-xl font-bold">ساخت حساب و ورود به پنل مالک</button>
-      <p class="text-[11px] text-gray-400 text-center mt-2">این کلید فقط برای تعیین اولین مالک سایت قابل استفاده است.</p>
-    </div>
+    <button id="authSubmitBtn" onclick="submitAuth('register')" class="w-full bg-purple-700 text-white py-3 rounded-xl font-bold mb-2">ساخت حساب کاربری</button>
+    <button onclick="closeModal('authModal')" class="w-full text-gray-400 py-2 text-sm">فعلاً نه، ادامه به‌صورت مهمان</button>
     <p id="authStatus" class="text-sm text-center mt-3 text-gray-300" role="status"></p>
   </div>
 </div>
@@ -315,7 +309,7 @@
             <a href="https://rubika.ir/aihoshyar" target="_blank" class="icon-btn text-blue-500" title="کانال روبیکا">
                 <i class="fas fa-paper-plane"></i>
             </a>
-            <button onclick="openModal('wheelModal')" class="icon-btn text-pink-400"><i class="fas fa-dharmachakra"></i></button>
+            <button onclick="openModal('authModal')" class="icon-btn text-emerald-400" title="ساخت حساب اختیاری"><i class="fas fa-user-plus"></i></button>
             <button onclick="toggleTheme()" class="icon-btn text-yellow-400"><i class="fas fa-moon" id="themeIcon"></i></button>
             <button onclick="openModal('profileModal')" class="icon-btn"><i class="fas fa-cog"></i></button>
         </div>
@@ -605,8 +599,35 @@
         return true;
     }
     function requireLogin() {
-        if (!authToken || !myProfile.id) { alert('ابتدا وارد حساب کاربری شوید.'); return false; }
+        if (!authToken || !myProfile.id) {
+            openModal('authModal');
+            return false;
+        }
         return true;
+    }
+    function getGuestId() {
+        let id = localStorage.getItem('galaxy_guest_id') || '';
+        if (!/^guest_[a-f0-9]{24,64}$/.test(id)) {
+            const bytes = new Uint8Array(16);
+            crypto.getRandomValues(bytes);
+            id = 'guest_' + Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+            localStorage.setItem('galaxy_guest_id', id);
+        }
+        return id;
+    }
+    function startGuestMode() {
+        authToken = '';
+        myProfile.id = getGuestId();
+        myProfile.name = 'مهمان';
+        myProfile.username = 'مهمان';
+        myProfile.avatar = '👽';
+        myProfile.bio = '';
+        serverRole = 'guest';
+        const ownerButton = document.getElementById('ownerPanelBtn');
+        if (ownerButton) ownerButton.style.display = 'none';
+        document.getElementById('authModal').style.display = 'none';
+        updateProfileUI();
+        initApp();
     }
     function isChatManager(chat) {
         return serverRole === 'owner' || !!(chat && (
@@ -769,7 +790,7 @@
 
     async function restoreSession() {
         if (!authToken) {
-            document.getElementById("authModal").style.display = "flex";
+            startGuestMode();
             return;
         }
         try {
@@ -785,7 +806,6 @@
             localStorage.setItem("user_bio", myProfile.bio);
             serverRole = result.user.role === "owner" ? "owner" : "user";
             document.getElementById("ownerPanelBtn").style.display = "none";
-            myProfile.username = "@" + result.user.username;
             if (localStorage.getItem("auth_user_id") !== result.user.id) {
                 myProfile.name = result.user.username;
                 myProfile.avatar = "👽";
@@ -795,9 +815,7 @@
             localStorage.setItem("auth_user_id", result.user.id);
             localStorage.setItem("user_id", myProfile.id);
             localStorage.setItem("user_username", myProfile.username);
-            if (!myProfile.name) myProfile.name = result.user.username;
             await refreshOwnerAccess();
-
             if (!localStorage.getItem("user_name")) {
                 document.getElementById("setupName").value = myProfile.name;
                 document.getElementById("setupId").value = myProfile.username;
@@ -809,8 +827,7 @@
         } catch (error) {
             authToken = "";
             localStorage.removeItem("galaxy_auth_token");
-            document.getElementById("authModal").style.display = "flex";
-            document.getElementById("authStatus").textContent = "نشست قبلی معتبر نیست؛ دوباره وارد شو.";
+            startGuestMode();
         }
     }
 
@@ -1200,14 +1217,14 @@
 
     // ================== ارسال و دریافت پیام ==================
     async function sendMessage() {
-        if (!requireLogin()) return;
         const input = document.getElementById('chatInput');
         const content = input.value.trim();
         if (!content || !currentChatId) return;
         const payload = {
             chat_id: currentChatId,
             content,
-            reply_to: replyTo?.id || null
+            reply_to: replyTo?.id || null,
+            ...(!authToken ? { guest_id: getGuestId() } : {})
         };
         try {
             await apiRequest('/messages', 'POST', payload);
