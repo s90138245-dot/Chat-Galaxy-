@@ -1035,12 +1035,26 @@
     }
 
     function openMsgMenu(msgId, isMine, trigger) {
-        selectedMsgId = msgId; const menu = document.getElementById('msgActionMenu');
-        const del = document.getElementById('deleteActionBtn'); const edit = document.getElementById('editActionBtn');
-        del.style.display = isMine || serverRole === 'owner' ? 'flex' : 'none'; edit.style.display = isMine ? 'flex' : 'none';
-        menu.style.display = 'flex'; menu.style.transform = 'none';
-        const r = trigger ? trigger.getBoundingClientRect() : {top: innerHeight/2,left:innerWidth/2,bottom:innerHeight/2};
-        const h = menu.offsetHeight || 220; menu.style.left = Math.max(8, Math.min(r.left, innerWidth-190)) + 'px'; menu.style.top = (r.bottom+h > innerHeight ? Math.max(8,r.top-h) : r.bottom+5) + 'px';
+        selectedMsgId = msgId;
+        const menu = document.getElementById('msgActionMenu');
+        const del = document.getElementById('deleteActionBtn');
+        const edit = document.getElementById('editActionBtn');
+        const pin = document.getElementById('pinActionBtn');
+        del.style.display = (isMine || serverRole === 'owner') ? 'flex' : 'none';
+        edit.style.display = isMine ? 'flex' : 'none';
+        pin.style.display = 'flex';
+        menu.style.display = 'flex';
+        menu.style.transform = 'none';
+        const r = trigger ? trigger.getBoundingClientRect() : {top: innerHeight / 2, left: innerWidth / 2, bottom: innerHeight / 2};
+        const menuWidth = menu.offsetWidth || 190;
+        const menuHeight = menu.offsetHeight || 220;
+        const left = Math.max(8, Math.min(r.left, innerWidth - menuWidth - 8));
+        const preferredTop = r.bottom + 5;
+        const top = preferredTop + menuHeight <= innerHeight - 8
+            ? preferredTop
+            : Math.max(8, Math.min(r.top - menuHeight - 5, innerHeight - menuHeight - 8));
+        menu.style.left = left + 'px';
+        menu.style.top = top + 'px';
     }
 
     function closeMsgMenu() { document.getElementById('msgActionMenu').style.display = 'none'; }
