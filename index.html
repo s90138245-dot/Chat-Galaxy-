@@ -1038,6 +1038,23 @@
                 const avatar = document.createElement('div');
                 avatar.className = 'chat-avatar';
                 setAvatarContent(avatar, chat.avatar || chat.avatar_url || (chat.type === 'channel' ? '📢' : '👥'));
+                if (chat.type === 'private' && chat.peer && chat.peer.id) {
+                    avatar.style.cursor = 'pointer';
+                    avatar.title = 'نمایش پروفایل';
+                    avatar.setAttribute('role', 'button');
+                    avatar.tabIndex = 0;
+                    avatar.onclick = event => {
+                        event.stopPropagation();
+                        openUserProfile(chat.peer.id);
+                    };
+                    avatar.onkeydown = event => {
+                        if (event.key === 'Enter' || event.key === ' ') {
+                            event.preventDefault();
+                            event.stopPropagation();
+                            openUserProfile(chat.peer.id);
+                        }
+                    };
+                }
 
                 const details = document.createElement('div');
                 details.className = 'flex-1 min-w-0';
