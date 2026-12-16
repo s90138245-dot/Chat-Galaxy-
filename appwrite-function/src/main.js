@@ -441,11 +441,14 @@ export default async ({ req, res, log, error }) => {
 
     if (path === "/chats" && method === "GET") {
       const user = await getUser(req);
+      const guestId = String(url.searchParams.get("guest_id") || "");
+      const guest = !user && /^guest_[a-f0-9]{24,64}(?:_[A-Za-z0-9%_-]{1,120})?$/.test(guestId) ? { id: guestId } : null;
+      const viewer = user || guest;
       const rows = await listRows("chats", [queryOrder("$createdAt", "desc"), queryLimit(100)]);
       const chats = [];
       for (const row of rows) {
-        if (row.type === "private" && (!user || !(await membership(row.$id, user.id)))) continue;
-        const member = user ? await membership(row.$id, user.id) : null;
+        if (row.type === "private" && (!viewer || !(await membership(row.$id, viewer.id)))) continue;
+        const member = viewer ? await membership(row.$id, viewer.id) : null;
         const members = await listRows("memberships", [queryEqual("chat_id", row.$id), queryLimit(1000)]);
         let item = publicChat(row, member && member.role, members.length);
         if (row.type === "private" && user) {
@@ -459,13 +462,17 @@ export default async ({ req, res, log, error }) => {
     }
 
     if (path === "/chats" && method === "POST") {
-      const user = await getUser(req);
-      if (!user) return respond({ error: "ابتدا وارد حساب شوید." }, 401);
+      let user = await getUser(req);
       const body = await readBody(req);
+      const guestId = String(body.guest_id || "");
+      const isGuest = !user && /^guest_[a-f0-9]{24,64}(?:_[A-Za-z0-9%_-]{1,120})?$/.test(guestId);
+      if (!user && isGuest) user = { id: guestId, username: "مهمان", display_name: "مهمان", role: "guest" };
+      if (!user) return respond({ error: "برای ساخت گفتگو، ابتدا یک نام مهمان انتخاب کنید." }, 401);
       const name = String(body.name || body.title || "").trim();
       const type = String(body.type || "group");
       if (name.length < 2 || name.length > 80) return respond({ error: "نام گروه یا کانال باید بین ۲ تا ۸۰ کاراکتر باشد." }, 400);
       if (!["group", "channel", "private"].includes(type)) return respond({ error: "نوع گفتگو معتبر نیست." }, 400);
+      if (isGuest && type !== "group") return respond({ error: "مهمان فقط می‌تواند گروه عمومی بسازد." }, 403);
       const id = randomId(16);
       await createRow("chats", {
         type: type, name: name, owner_id: user.id,
@@ -478,11 +485,16 @@ export default async ({ req, res, log, error }) => {
 
     match = path.match(/^\/chats\/([^/]+)\/join$/);
     if (match && method === "POST") {
-      const user = await getUser(req);
-      if (!user) return respond({ error: "ابتدا وارد حساب شوید." }, 401);
+      let user = await getUser(req);
+      const body = await readBody(req);
+      const guestId = String(body.guest_id || "");
+      const isGuest = !user && /^guest_[a-f0-9]{24,64}(?:_[A-Za-z0-9%_-]{1,120})?$/.test(guestId);
+      if (!user && isGuest) user = { id: guestId, username: "مهمان", display_name: "مهمان", role: "guest" };
+      if (!user) return respond({ error: "برای عضویت، ابتدا یک نام مهمان انتخاب کنید." }, 401);
       const chatId = decodeURIComponent(match[1]);
       const chat = await getChat(chatId);
       if (!chat) return respond({ error: "گفتگو پیدا نشد." }, 404);
+      if (isGuest && (chat.type !== "group" || chat.is_private)) return respond({ error: "مهمان فقط می‌تواند به گروه‌های عمومی بپیوندد." }, 403);
       let member = await membership(chatId, user.id);
       if (!member) member = await createRow("memberships", { chat_id: chatId, user_id: user.id, role: "member", joined_at: nowIso() });
       const members = await listRows("memberships", [queryEqual("chat_id", chatId), queryLimit(1000)]);
