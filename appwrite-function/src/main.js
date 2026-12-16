@@ -44,7 +44,30 @@ async function verifyPassword(password, stored) {
   } catch (_) { return false; }
 }
 async function readBody(req) {
-  const raw = await req.text();
+  // Appwrite Functions expose parsed request data on req.bodyJson;
+  // unlike the Web Request API, req.text() is not available here.
+  if (req && req.bodyJson !== undefined && req.bodyJson !== null) {
+    const parsed = req.bodyJson;
+    const size = JSON.stringify(parsed).length;
+    if (size > 100000) throw new Error("حجم درخواست بیش از حد مجاز است.");
+    if (typeof parsed === "object") return parsed;
+    if (typeof parsed === "string") {
+      try { return JSON.parse(parsed); }
+      catch (_) { throw new Error("فرمت اطلاعات ارسالی معتبر نیست."); }
+    }
+  }
+
+  const rawValue = req && (
+    req.bodyRaw !== undefined ? req.bodyRaw :
+    req.bodyText !== undefined ? req.bodyText :
+    req.body !== undefined ? req.body : ""
+  );
+  if (rawValue && typeof rawValue === "object") {
+    if (JSON.stringify(rawValue).length > 100000) throw new Error("حجم درخواست بیش از حد مجاز است.");
+    return rawValue;
+  }
+
+  const raw = rawValue == null ? "" : String(rawValue);
   if (raw.length > 100000) throw new Error("حجم درخواست بیش از حد مجاز است.");
   if (!raw) return {};
   try { return JSON.parse(raw); }
