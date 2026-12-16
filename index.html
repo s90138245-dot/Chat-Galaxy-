@@ -1106,17 +1106,16 @@
         }
     }
 
-    async function attachMediaPreview(container, media, chatId) {
-        const response = await fetch(API_BASE + '/media/' + encodeURIComponent(media.file_id) + '?chat_id=' + encodeURIComponent(chatId || ''), {
-            headers: authToken ? { Authorization: 'Bearer ' + authToken } : {}
-        });
-        if (!response.ok) throw new Error('media unavailable');
-        const blob = await response.blob();
-        const objectUrl = URL.createObjectURL(blob);
+    // فایل‌های رسانه‌ای را فقط یک بار دریافت کن؛ رفرش دوره‌ای پیام‌ها نباید دوباره دانلود کند.
+    const mediaObjectUrlCache = new Map();
+    const mediaDownloadPromises = new Map();
+
+    function renderMediaObject(container, media, objectUrl) {
+        if (!container || !container.isConnected) return;
         if (media.kind === 'image') {
             const img = document.createElement('img');
             img.src = objectUrl; img.alt = media.name || 'تصویر'; img.loading = 'lazy';
-            img.style.cssText = 'display:block;max-width: min(100%, 260px);max-height:300px;border-radius:12px;object-fit:contain;';
+            img.style.cssText = 'display:block;max-width:min(100%,260px);max-height:300px;border-radius:12px;object-fit:contain;';
             container.replaceChildren(img);
         } else if (media.kind === 'audio') {
             const audio = document.createElement('audio');
@@ -1129,6 +1128,36 @@
             link.textContent = '⬇ ' + (media.name || 'دانلود فایل');
             link.style.cssText = 'color:#fff;text-decoration:underline;display:inline-block;padding:6px 0;';
             container.replaceChildren(link);
+        }
+    }
+
+    async function attachMediaPreview(container, media, chatId) {
+        const cacheKey = String(media.file_id || '');
+        if (!cacheKey) throw new Error('شناسه فایل موجود نیست');
+        const cachedUrl = mediaObjectUrlCache.get(cacheKey);
+        if (cachedUrl) {
+            renderMediaObject(container, media, cachedUrl);
+            return;
+        }
+        let pending = mediaDownloadPromises.get(cacheKey);
+        if (!pending) {
+            pending = (async () => {
+                const response = await fetch(API_BASE + '/media/' + encodeURIComponent(cacheKey) + '?chat_id=' + encodeURIComponent(chatId || ''), {
+                    headers: authToken ? { Authorization: 'Bearer ' + authToken } : {}
+                });
+                if (!response.ok) throw new Error('media unavailable');
+                const blob = await response.blob();
+                const objectUrl = URL.createObjectURL(blob);
+                mediaObjectUrlCache.set(cacheKey, objectUrl);
+                return objectUrl;
+            })();
+            mediaDownloadPromises.set(cacheKey, pending);
+        }
+        try {
+            const objectUrl = await pending;
+            renderMediaObject(container, media, objectUrl);
+        } finally {
+            if (mediaDownloadPromises.get(cacheKey) === pending) mediaDownloadPromises.delete(cacheKey);
         }
     }
 
