@@ -831,6 +831,7 @@
             localStorage.setItem("user_id", myProfile.id);
             localStorage.setItem("user_username", myProfile.username);
             await refreshOwnerAccess();
+            document.getElementById("authModal").style.display = "none";
             if (!localStorage.getItem("user_name")) {
                 document.getElementById("setupName").value = myProfile.name;
                 
