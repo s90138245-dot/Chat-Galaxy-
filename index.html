@@ -133,7 +133,8 @@
     <input id="authUsername" type="text" autocomplete="username" placeholder="نام کاربری انگلیسی (بدون @)" class="w-full bg-slate-800 text-white rounded-xl p-3 mb-3 border border-slate-700 outline-none text-left" dir="ltr">
     <input id="authPassword" type="password" autocomplete="current-password" placeholder="رمز عبور (حداقل ۱۰ نویسه)" class="w-full bg-slate-800 text-white rounded-xl p-3 mb-3 border border-slate-700 outline-none text-left" dir="ltr">
     <button id="authSubmitBtn" onclick="submitAuth('register')" class="w-full bg-purple-700 text-white py-3 rounded-xl font-bold mb-2">ساخت حساب کاربری</button>
-    <button onclick="closeModal('authModal')" class="w-full text-gray-400 py-2 text-sm">فعلاً نه، ادامه به‌صورت مهمان</button>
+    <button id="authModeToggle" onclick="setAuthMode('login')" class="w-full text-indigo-300 py-2 text-sm">قبلاً حساب ساخته‌ای؟ ورود</button>
+    <button onclick="closeModal('authModal')" class="w-full text-gray-400 py-2 text-sm">ادامه بدون ثبت‌نام</button>
     <p id="authStatus" class="text-sm text-center mt-3 text-gray-300" role="status"></p>
   </div>
 </div>
@@ -582,11 +583,25 @@
         return true;
     }
     function requireLogin() {
-        if (!authToken || !myProfile.id) {
-            openModal('authModal');
-            return false;
-        }
-        return true;
+        if (authToken && myProfile.id) return true;
+        if (myProfile.id && myProfile.name) return true;
+        openModal('authModal');
+        return false;
+    }
+    function guestRequestData() {
+        return authToken ? {} : { guest_id: getGuestSenderId() };
+    }
+    function setAuthMode(mode) {
+        const register = mode === 'register';
+        const button = document.getElementById('authSubmitBtn');
+        const toggle = document.getElementById('authModeToggle');
+        button.textContent = register ? 'ساخت حساب کاربری' : 'ورود به حساب';
+        button.className = 'w-full ' + (register ? 'bg-purple-700' : 'bg-indigo-700') + ' text-white py-3 rounded-xl font-bold mb-2';
+        button.onclick = () => submitAuth(register ? 'register' : 'login');
+        toggle.textContent = register ? 'حساب نداری؟ ثبت‌نام' : 'قبلاً حساب ساخته‌ای؟ ورود';
+        toggle.onclick = () => setAuthMode(register ? 'login' : 'register');
+        document.getElementById('authPassword').autocomplete = register ? 'new-password' : 'current-password';
+        document.getElementById('authStatus').textContent = '';
     }
     function getGuestId() {
         let id = localStorage.getItem('galaxy_guest_id') || '';
@@ -729,6 +744,7 @@
             localStorage.setItem("user_avatar", myProfile.avatar);
             localStorage.setItem("user_bio", myProfile.bio);
             serverRole = result.user.role === "owner" ? "owner" : "user";
+            localStorage.setItem("user_role", serverRole);
             if (!isSameAccount) {
                 myProfile.name = result.user.username;
                 myProfile.avatar = "👽";
@@ -753,6 +769,9 @@
             status.textContent = "";
         } catch (error) {
             status.textContent = error.message || "ارتباط با سرور برقرار نشد.";
+            if (mode === "register" && /قبلاً ثبت شده/.test(status.textContent)) {
+                status.textContent += " اگر این حساب متعلق به توست، گزینه ورود را انتخاب کن.";
+            }
         } finally {
             button.disabled = false;
         }
@@ -803,6 +822,7 @@
             localStorage.setItem("user_avatar", myProfile.avatar);
             localStorage.setItem("user_bio", myProfile.bio);
             serverRole = result.user.role === "owner" ? "owner" : "user";
+            localStorage.setItem("user_role", serverRole);
             document.getElementById("ownerPanelBtn").style.display = "none";
             if (localStorage.getItem("auth_user_id") !== result.user.id) {
                 myProfile.name = result.user.username;
@@ -868,6 +888,7 @@
             localStorage.setItem('guest_name', name);
             localStorage.setItem('user_name', name);
             localStorage.setItem('user_username', name);
+            localStorage.setItem('user_role', 'guest');
             localStorage.setItem('user_avatar', myProfile.avatar);
             document.getElementById('setupModal').style.display = 'none';
             updateProfileUI();
@@ -1021,7 +1042,7 @@
         if (button) button.disabled = true;
         try {
             const avatar = type === 'group' ? '👥' : '📢';
-            const result = await apiRequest('/chats', 'POST', { name, type, bio: '' });
+            const result = await apiRequest('/chats', 'POST', { name, type, bio: '', ...guestRequestData() });
             const created = result.chat || result.data?.chat || result.data || result;
             if (!created || result.error) throw new Error(result.error || 'سرور گفتگو را ایجاد نکرد.');
             closeModal('createGroupModal');
@@ -1052,7 +1073,7 @@
         if (!container) return;
         container.innerHTML = '<p class="text-center text-gray-400 text-sm">در حال دریافت فهرست گروه‌ها و کانال‌ها...</p>';
         try {
-            const result = await apiRequest('/chats');
+            const result = await apiRequest('/chats' + (!authToken ? '?guest_id=' + encodeURIComponent(getGuestSenderId()) : ''));
             const incoming = Array.isArray(result) ? result : (Array.isArray(result.chats) ? result.chats : []);
             chatCache = incoming.filter(c => c && c.id);
             container.innerHTML = '';
@@ -1208,7 +1229,7 @@
     async function joinChat(chat) {
         if (!requireLogin()) return;
         try {
-            const result = await apiRequest('/chats/' + encodeURIComponent(chat.id) + '/join', 'POST', {});
+            const result = await apiRequest('/chats/' + encodeURIComponent(chat.id) + '/join', 'POST', guestRequestData());
             if (result.status === 'pending' || result.pending === true) {
                 await loadChats();
                 alert('درخواست عضویت برای مدیران ارسال شد.');
