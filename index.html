@@ -1019,7 +1019,7 @@
         const currentAvatar = document.getElementById('editChatAvatarCurrent');
         currentAvatar.innerHTML = '';
         const avatar = chat.avatar_url || chat.avatar || (chat.type === 'channel' ? '📢' : '👥');
-        if (typeof avatar === 'string' && /^https?:\\/\\//i.test(avatar)) {
+        if (typeof avatar === 'string' && /^https?:\/\//i.test(avatar)) {
             const img = document.createElement('img');
             img.src = avatar; img.alt = 'عکس فعلی گروه';
             img.style.cssText = 'width:100%;height:100%;object-fit:cover;border-radius:inherit';
