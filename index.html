@@ -374,7 +374,8 @@
         id: localStorage.getItem('user_id') || "",
         name: localStorage.getItem('user_name') || "",
         username: localStorage.getItem('user_username') || "",
-        avatar: localStorage.getItem('user_avatar') || "👽"
+        avatar: localStorage.getItem('user_avatar') || "👽",
+        bio: localStorage.getItem('user_bio') || ""
     };
 
     let currentChatId = '';
@@ -608,7 +609,11 @@
         return true;
     }
     function isChatManager(chat) {
-        return serverRole === 'owner' || (chat && (chat.owner_id === myProfile.id || (Array.isArray(chat.admin_ids) && chat.admin_ids.includes(myProfile.id))));
+        return serverRole === 'owner' || !!(chat && (
+            chat.owner_id === myProfile.id ||
+            chat.member_role === 'owner' || chat.member_role === 'admin' ||
+            (Array.isArray(chat.admin_ids) && chat.admin_ids.includes(myProfile.id))
+        ));
     }
     async function apiRequest(path, method = "GET", body = null, timeoutMs = 30000) {
         const headers = { "Accept": "application/json" };
@@ -929,6 +934,7 @@
             if (!chat || !chat.id) throw new Error('گفتگوی خصوصی ساخته نشد.');
             const index = chatCache.findIndex(item => item.id === chat.id);
             if (index >= 0) chatCache[index] = chat; else chatCache.push(chat);
+            await loadChats();
             closeModal('publicProfileModal');
             await openChat(chat.id, viewedProfileUser.display_name || viewedProfileUser.username, viewedProfileUser.avatar_url || '👽');
         } catch (error) {
@@ -1348,22 +1354,27 @@
         const box = document.getElementById('chatMessagesBox'); box.innerHTML = '';
         messages.forEach(msg => {
             const mine = msg.sender_id === myProfile.id || msg.user_id === myProfile.id;
-            const uid = msg.sender_id || msg.user_id || msg.id || 'guest';
+            const uid = String(msg.sender_id || msg.user_id || '');
             const color = getUserColor(uid);
             const container = document.createElement('div'); container.className = 'msg-container ' + (mine ? 'mine' : 'other');
             const avatar = document.createElement('div'); avatar.className = 'msg-avatar'; setAvatarContent(avatar, msg.avatar || msg.sender_avatar || '👽');
-            avatar.style.cursor = 'pointer';
-            avatar.title = 'نمایش پروفایل';
-            avatar.onclick = () => openUserProfile(uid);
+            avatar.style.cursor = uid ? 'pointer' : 'default';
+            avatar.title = uid ? 'نمایش پروفایل' : 'شناسه کاربر موجود نیست';
+            if (uid) {
+                avatar.setAttribute('role', 'button');
+                avatar.tabIndex = 0;
+                avatar.onclick = () => openUserProfile(uid);
+                avatar.onkeydown = event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); openUserProfile(uid); } };
+            }
             const wrapper = document.createElement('div'); wrapper.className = 'msg-content-wrapper';
             const bubble = document.createElement('div'); bubble.className = 'msg-bubble' + (msg.is_pinned ? ' msg-pinned' : '');
             bubble.style.setProperty('--msg-color', color);
             bubble.style.background = mine ? 'linear-gradient(135deg,' + color + ',#4338ca)' : 'linear-gradient(135deg,' + color + 'e8,' + color + 'aa)';
             bubble.style.boxShadow = '0 0 7px ' + color + '88, 0 0 18px ' + color + '44';
             const sender = document.createElement('div'); sender.className = 'msg-sender-name'; sender.style.color = '#fff'; sender.textContent = msg.name || msg.sender_name || msg.username || 'کاربر';
-            sender.style.cursor = 'pointer';
-            sender.title = 'نمایش پروفایل';
-            sender.onclick = () => openUserProfile(uid);
+            sender.style.cursor = uid ? 'pointer' : 'default';
+            sender.title = uid ? 'نمایش پروفایل' : '';
+            if (uid) sender.onclick = () => openUserProfile(uid);
             if (msg.role === 'owner' || (mine && serverRole === 'owner') || (currentChat && msg.sender_id === currentChat.owner_id)) { const badge = document.createElement('span'); badge.className = 'official-badge'; badge.textContent = 'مالک رسمی'; sender.appendChild(badge); }
             bubble.appendChild(sender);
             if (msg.reply_to) { const reply = document.createElement('div'); reply.className = 'msg-reply-preview'; const replyData = typeof msg.reply_to === 'object' ? msg.reply_to : messages.find(x => x.id === msg.reply_to); reply.textContent = '↩ ' + (replyData?.name || replyData?.username || 'پاسخ به پیام') + ': ' + (replyData?.content || replyData?.text || (typeof msg.reply_to === 'string' ? 'پیام قبلی' : '')); bubble.appendChild(reply); }
