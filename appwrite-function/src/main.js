@@ -552,7 +552,7 @@ export default async ({ req, res, log, error }) => {
       let status = String(body.status || "resolved");
       if (status === "open") status = "pending";
       if (status === "closed") status = "resolved";
-      if (!["pending", "resolved", "rejected"].includes(status)) return respond({ error: "وضعیت گزارش معتبر نیست." }, 400);
+      if (!["pending", "reviewed", "resolved", "rejected"].includes(status)) return respond({ error: "وضعیت گزارش معتبر نیست." }, 400);
       if (!(await getRow("reports", id))) return respond({ error: "گزارش پیدا نشد." }, 404);
       await updateRow("reports", id, { status: status });
       return respond({ status: "ok" });
