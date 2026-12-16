@@ -619,10 +619,11 @@
     }
     function getGuestSenderId() {
         let name = String(myProfile.name || 'مهمان').trim().slice(0, 30) || 'مهمان';
-        let encoded = encodeURIComponent(name);
+        const encodeName = value => encodeURIComponent(value).replace(/[!'()*]/g, c => '%' + c.charCodeAt(0).toString(16).toUpperCase());
+        let encoded = encodeName(name);
         while (encoded.length > 120 && name.length > 1) {
             name = name.slice(0, -1);
-            encoded = encodeURIComponent(name);
+            encoded = encodeName(name);
         }
         return getGuestId() + '_' + encoded;
     }
