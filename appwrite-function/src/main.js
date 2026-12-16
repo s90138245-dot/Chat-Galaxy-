@@ -256,6 +256,7 @@ export default async ({ req, res, log, error }) => {
   try {
     const path = (req.path || "/").replace(/\/+$/, "") || "/";
     const method = req.method;
+    let match = null;
     const url = new URL(req.url);
     const respond = (data, status) => json(res, data, status || 200, headers);
 
@@ -464,7 +465,7 @@ export default async ({ req, res, log, error }) => {
       return respond({ status: "ok", chat: publicChat(await getRow("chats", id), "owner", 1) }, 201);
     }
 
-    let match = path.match(/^\/chats\/([^/]+)\/join$/);
+    match = path.match(/^\/chats\/([^/]+)\/join$/);
     if (match && method === "POST") {
       const user = await getUser(req);
       if (!user) return respond({ error: "ابتدا وارد حساب شوید." }, 401);
