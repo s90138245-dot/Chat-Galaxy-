@@ -221,6 +221,25 @@ async function requireOwner(req, res, headers) {
   return user && user.role === "owner" ? user : null;
 }
 async function getChat(id) { return getRow("chats", id); }
+async function ensureGuestProfile(guestId, displayName) {
+  const id = String(guestId || "");
+  if (!/^guest_[a-f0-9]{24}$/.test(id)) throw new Error("شناسه مهمان معتبر نیست.");
+  const existing = await getRow("profiles", id);
+  if (existing) return existing;
+  const name = String(displayName || "مهمان").trim().slice(0, 30) || "مهمان";
+  const username = "guest" + id.slice(6);
+  try {
+    return await createRow("profiles", {
+      username, display_name: name, bio: "", avatar_url: "👽",
+      role: "guest", is_banned: false, ban_reason: "", password_hash: ""
+    }, id);
+  } catch (e) {
+    const raced = await getRow("profiles", id);
+    if (raced) return raced;
+    throw e;
+  }
+}
+
 async function getMessageWithSender(row) {
   const sender = row ? await getRow("profiles", row.sender_id) : null;
   const content = row && row.is_deleted ? "این پیام برای همه حذف شده است." : (row ? row.content : "");
@@ -442,7 +461,7 @@ export default async ({ req, res, log, error }) => {
     if (path === "/chats" && method === "GET") {
       const user = await getUser(req);
       const guestId = String(url.searchParams.get("guest_id") || "");
-      const guest = !user && /^guest_[a-f0-9]{24,64}(?:_[A-Za-z0-9%_.~-]{1,120})?$/.test(guestId) ? { id: guestId } : null;
+      const guest = !user && /^guest_[a-f0-9]{24}$/.test(guestId) ? { id: guestId } : null;
       const viewer = user || guest;
       const rows = await listRows("chats", [queryOrder("$createdAt", "desc"), queryLimit(100)]);
       const chats = [];
@@ -465,8 +484,12 @@ export default async ({ req, res, log, error }) => {
       let user = await getUser(req);
       const body = await readBody(req);
       const guestId = String(body.guest_id || "");
-      const isGuest = !user && /^guest_[a-f0-9]{24,64}(?:_[A-Za-z0-9%_.~-]{1,120})?$/.test(guestId);
-      if (!user && isGuest) user = { id: guestId, username: "مهمان", display_name: "مهمان", role: "guest" };
+      const isGuest = !user && /^guest_[a-f0-9]{24}$/.test(guestId);
+      const guestName = String(body.guest_name || "مهمان").trim().slice(0, 30) || "مهمان";
+      if (!user && isGuest) {
+        await ensureGuestProfile(guestId, guestName);
+        user = { id: guestId, username: "guest" + guestId.slice(6), display_name: guestName, role: "guest" };
+      }
       if (!user) return respond({ error: "برای ساخت گفتگو، ابتدا یک نام مهمان انتخاب کنید." }, 401);
       const name = String(body.name || body.title || "").trim();
       const type = String(body.type || "group");
@@ -488,8 +511,12 @@ export default async ({ req, res, log, error }) => {
       let user = await getUser(req);
       const body = await readBody(req);
       const guestId = String(body.guest_id || "");
-      const isGuest = !user && /^guest_[a-f0-9]{24,64}(?:_[A-Za-z0-9%_.~-]{1,120})?$/.test(guestId);
-      if (!user && isGuest) user = { id: guestId, username: "مهمان", display_name: "مهمان", role: "guest" };
+      const isGuest = !user && /^guest_[a-f0-9]{24}$/.test(guestId);
+      const guestName = String(body.guest_name || "مهمان").trim().slice(0, 30) || "مهمان";
+      if (!user && isGuest) {
+        await ensureGuestProfile(guestId, guestName);
+        user = { id: guestId, username: "guest" + guestId.slice(6), display_name: guestName, role: "guest" };
+      }
       if (!user) return respond({ error: "برای عضویت، ابتدا یک نام مهمان انتخاب کنید." }, 401);
       const chatId = decodeURIComponent(match[1]);
       const chat = await getChat(chatId);
@@ -747,16 +774,12 @@ export default async ({ req, res, log, error }) => {
       const body = await readBody(req);
       let user = await getUser(req);
       const guestId = String(body.guest_id || "");
-      const isGuest = !user && /^guest_[a-f0-9]{24,64}(?:_[A-Za-z0-9%_.~-]{1,120})?$/.test(guestId);
-      let guestName = "مهمان";
-      if (isGuest) {
-        const separator = guestId.indexOf("_", 6);
-        const suffix = separator >= 0 ? guestId.slice(separator + 1) : "";
-        if (suffix) {
-          try { guestName = decodeURIComponent(suffix).trim().slice(0, 30) || "مهمان"; } catch (_) {}
-        }
+      const isGuest = !user && /^guest_[a-f0-9]{24}$/.test(guestId);
+      const guestName = String(body.guest_name || "مهمان").trim().slice(0, 30) || "مهمان";
+      if (!user && isGuest) {
+        await ensureGuestProfile(guestId, guestName);
+        user = { id: guestId, username: "guest" + guestId.slice(6), display_name: guestName, role: "guest" };
       }
-      if (!user && isGuest) user = { id: guestId, username: guestName, display_name: guestName, role: "guest" };
       if (!user) return respond({ error: "برای ارسال پیام، حساب بسازید یا به‌صورت مهمان وارد شوید." }, 401);
       const chatId = String(body.chat_id || "");
       const content = String(body.content ?? body.text ?? "").trim();
