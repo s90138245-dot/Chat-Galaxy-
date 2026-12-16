@@ -587,9 +587,6 @@
         openAuthModal();
         return false;
     }
-    function guestRequestData() {
-        return {};
-    }
     function setAuthMode(mode) {
         const register = mode === 'register';
         const button = document.getElementById('authSubmitBtn');
@@ -601,41 +598,6 @@
         toggle.onclick = () => setAuthMode(register ? 'login' : 'register');
         document.getElementById('authPassword').autocomplete = register ? 'new-password' : 'current-password';
         document.getElementById('authStatus').textContent = '';
-    }
-    function getGuestId() {
-        let id = localStorage.getItem('galaxy_guest_id') || '';
-        if (!/^guest_[a-f0-9]{24}$/.test(id)) {
-            const bytes = new Uint8Array(12);
-            crypto.getRandomValues(bytes);
-            id = 'guest_' + Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
-            localStorage.setItem('galaxy_guest_id', id);
-        }
-        return id;
-    }
-    function startGuestMode() {
-        authToken = '';
-        myProfile.id = getGuestId();
-        myProfile.name = localStorage.getItem('guest_name') || '';
-        myProfile.username = myProfile.name || 'مهمان';
-        if (myProfile.name) myProfile.id = getGuestSenderId();
-        myProfile.avatar = '👽';
-        myProfile.bio = '';
-        serverRole = 'guest';
-        const ownerButton = document.getElementById('ownerPanelBtn');
-        if (ownerButton) ownerButton.style.display = 'none';
-        document.getElementById('authModal').style.display = 'none';
-        if (!myProfile.name) {
-            document.getElementById('setupName').value = '';
-            document.getElementById('setupModal').style.display = 'flex';
-            return;
-        }
-        updateProfileUI();
-        initApp();
-    }
-    // Appwrite UID must be <=36 characters and use only its allowed characters.
-    // Keep the display name separate from the stable guest UID.
-    function getGuestSenderId() {
-        return getGuestId();
     }
     function isChatManager(chat) {
         return serverRole === 'owner' || !!(chat && (
@@ -1033,7 +995,7 @@
         if (button) button.disabled = true;
         try {
             const avatar = type === 'group' ? '👥' : '📢';
-            const result = await apiRequest('/chats', 'POST', { name, type, bio: '', ...guestRequestData() });
+            const result = await apiRequest('/chats', 'POST', { name, type, bio: '' });
             const created = result.chat || result.data?.chat || result.data || result;
             if (!created || result.error) throw new Error(result.error || 'سرور گفتگو را ایجاد نکرد.');
             closeModal('createGroupModal');
@@ -1064,7 +1026,7 @@
         if (!container) return;
         container.innerHTML = '<p class="text-center text-gray-400 text-sm">در حال دریافت فهرست گروه‌ها و کانال‌ها...</p>';
         try {
-            const result = await apiRequest('/chats' + (!authToken ? '?guest_id=' + encodeURIComponent(getGuestSenderId()) : ''));
+            const result = await apiRequest('/chats');
             const incoming = Array.isArray(result) ? result : (Array.isArray(result.chats) ? result.chats : []);
             chatCache = incoming.filter(c => c && c.id);
             container.innerHTML = '';
@@ -1220,7 +1182,7 @@
     async function joinChat(chat) {
         if (!requireLogin()) return;
         try {
-            const result = await apiRequest('/chats/' + encodeURIComponent(chat.id) + '/join', 'POST', guestRequestData());
+            const result = await apiRequest('/chats/' + encodeURIComponent(chat.id) + '/join', 'POST', {});
             if (result.status === 'pending' || result.pending === true) {
                 await loadChats();
                 alert('درخواست عضویت برای مدیران ارسال شد.');
@@ -1243,6 +1205,7 @@
 
     // ================== ارسال و دریافت پیام ==================
     async function sendMessage() {
+        if (!requireLogin()) return;
         const input = document.getElementById('chatInput');
         const content = input.value.trim();
         if (!content || !currentChatId) return;
@@ -1250,7 +1213,6 @@
             chat_id: currentChatId,
             content,
             reply_to: replyTo?.id || null,
-            ...(!authToken ? { guest_id: getGuestSenderId() } : {})
         };
         try {
             await apiRequest('/messages', 'POST', payload);
