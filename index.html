@@ -128,12 +128,12 @@
 <div id="authModal" class="modal-overlay" style="display:none; z-index:600;">
   <div class="modal-content">
     <div class="text-4xl text-center mb-3">🌌</div>
-    <h2 class="text-xl font-bold text-center mb-2">ساخت حساب اختیاری</h2>
+    <h2 class="text-xl font-bold text-center mb-2">ورود به کهکشان چت</h2>
     <p class="text-xs text-gray-400 text-center mb-4">بدون حساب هم می‌توانی وارد گفتگوهای عمومی شوی.</p>
     <input id="authUsername" type="text" autocomplete="username" placeholder="نام کاربری انگلیسی (بدون @)" class="w-full bg-slate-800 text-white rounded-xl p-3 mb-3 border border-slate-700 outline-none text-left" dir="ltr">
     <input id="authPassword" type="password" autocomplete="current-password" placeholder="رمز عبور (حداقل ۱۰ نویسه)" class="w-full bg-slate-800 text-white rounded-xl p-3 mb-3 border border-slate-700 outline-none text-left" dir="ltr">
-    <button id="authSubmitBtn" onclick="submitAuth('register')" class="w-full bg-purple-700 text-white py-3 rounded-xl font-bold mb-2">ساخت حساب کاربری</button>
-    <button id="authModeToggle" onclick="setAuthMode('login')" class="w-full text-indigo-300 py-2 text-sm">قبلاً حساب ساخته‌ای؟ ورود</button>
+    <button id="authSubmitBtn" onclick="submitAuth('login')" class="w-full bg-indigo-700 text-white py-3 rounded-xl font-bold mb-2">ورود به حساب</button>
+    <button id="authModeToggle" onclick="setAuthMode('register')" class="w-full text-indigo-300 py-2 text-sm">حساب نداری؟ ثبت‌نام</button>
     <button onclick="closeModal('authModal')" class="w-full text-gray-400 py-2 text-sm">ادامه بدون ثبت‌نام</button>
     <p id="authStatus" class="text-sm text-center mt-3 text-gray-300" role="status"></p>
   </div>
@@ -293,7 +293,8 @@
             <a href="https://rubika.ir/aihoshyar" target="_blank" class="icon-btn text-blue-500" title="کانال روبیکا">
                 <i class="fas fa-paper-plane"></i>
             </a>
-            <button id="optionalSignupBtn" onclick="openModal('authModal')" class="icon-btn text-emerald-400" title="ثبت‌نام اختیاری" aria-label="ثبت‌نام اختیاری"><i class="fas fa-user-plus"></i></button>
+            <button id="wheelOpenBtn" onclick="openModal('wheelModal')" class="icon-btn text-yellow-400" title="گردونه جایزه" aria-label="گردونه جایزه"><i class="fas fa-dharmachakra"></i></button>
+            <button id="optionalSignupBtn" onclick="openAuthModal()" class="icon-btn text-emerald-400" title="ورود / ثبت‌نام" aria-label="ورود یا ثبت‌نام"><i class="fas fa-right-to-bracket"></i></button>
             <button onclick="toggleTheme()" class="icon-btn text-yellow-400"><i class="fas fa-moon" id="themeIcon"></i></button>
             <button onclick="openModal('profileModal')" class="icon-btn"><i class="fas fa-cog"></i></button>
         </div>
@@ -589,7 +590,7 @@
         return false;
     }
     function guestRequestData() {
-        return authToken ? {} : { guest_id: getGuestSenderId() };
+        return authToken ? {} : { guest_id: getGuestSenderId(), guest_name: String(myProfile.name || 'مهمان').slice(0, 30) };
     }
     function setAuthMode(mode) {
         const register = mode === 'register';
@@ -633,15 +634,10 @@
         updateProfileUI();
         initApp();
     }
+    // Appwrite UID must be <=36 characters and use only its allowed characters.
+    // Keep the display name separate from the stable guest UID.
     function getGuestSenderId() {
-        let name = String(myProfile.name || 'مهمان').trim().slice(0, 30) || 'مهمان';
-        const encodeName = value => encodeURIComponent(value).replace(/[!'()*]/g, c => '%' + c.charCodeAt(0).toString(16).toUpperCase());
-        let encoded = encodeName(name);
-        while (encoded.length > 120 && name.length > 1) {
-            name = name.slice(0, -1);
-            encoded = encodeName(name);
-        }
-        return getGuestId() + '_' + encoded;
+        return getGuestId();
     }
     function isChatManager(chat) {
         return serverRole === 'owner' || !!(chat && (
@@ -850,6 +846,11 @@
             localStorage.removeItem("galaxy_auth_token");
             startGuestMode();
         }
+    }
+
+    function openAuthModal() {
+        openModal('authModal');
+        setAuthMode('login');
     }
 
     function openModal(id) { 
