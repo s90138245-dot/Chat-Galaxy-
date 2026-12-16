@@ -235,6 +235,27 @@
     </div>
 </div>
 
+<!-- مودال ویرایش گروه / کانال -->
+<div id="editChatModal" class="modal-overlay">
+  <div class="modal-content" style="max-width:440px;max-height:88dvh;overflow-y:auto">
+    <h2 class="text-xl font-bold mb-4 text-center">ویرایش گروه یا کانال</h2>
+    <div class="flex flex-col items-center mb-4">
+      <div id="editChatAvatarCurrent" class="chat-avatar" style="width:92px;height:92px;margin:0 auto 10px;font-size:38px"></div>
+      <label class="block text-sm text-gray-300 mb-2">عکس پروفایل گروه یا کانال</label>
+      <input id="editChatAvatarFile" type="file" accept="image/png,image/jpeg,image/webp" class="w-full text-sm mb-2" onchange="previewAvatarFile(this,'editChatAvatarPreview')">
+      <img id="editChatAvatarPreview" alt="پیش‌نمایش عکس جدید" style="display:none;width:92px;height:92px;object-fit:cover;border-radius:18px;margin:6px auto 0">
+      <p class="text-xs text-gray-400 text-center mt-1">PNG، JPG یا WEBP؛ حداکثر ۴.۵ مگابایت</p>
+    </div>
+    <label class="block text-sm text-gray-300 mb-1">نام گروه یا کانال</label>
+    <input id="editChatName" type="text" maxlength="80" placeholder="نام جدید" class="w-full bg-slate-800 text-white rounded-xl p-3 mb-3 border border-slate-700 outline-none">
+    <label class="block text-sm text-gray-300 mb-1">توضیحات</label>
+    <textarea id="editChatBio" rows="3" maxlength="1000" placeholder="توضیحات گروه یا کانال" class="w-full bg-slate-800 text-white rounded-xl p-3 mb-4 border border-slate-700 outline-none resize-y"></textarea>
+    <p id="editChatStatus" class="text-xs text-center text-gray-300 mb-2" role="status"></p>
+    <button id="editChatSaveBtn" onclick="saveEditedChat()" class="w-full bg-indigo-600 text-white py-3 rounded-xl font-bold">ذخیره تغییرات</button>
+    <button onclick="closeModal('editChatModal')" class="w-full mt-2 text-gray-400 text-sm">انصراف</button>
+  </div>
+</div>
+
 <!-- مودال گردونه -->
 <div id="wheelModal" class="modal-overlay">
     <div class="modal-content text-center" style="max-width: 380px;">
@@ -987,12 +1008,60 @@
         const q = (document.getElementById('chatSearchInput')?.value || '').trim().toLocaleLowerCase('fa');
         document.querySelectorAll('#chatItems .chat-item').forEach(item => { item.style.display = (activeChatFilter === 'all' || item.dataset.chatType === activeChatFilter) && (!q || (item.dataset.chatName || '').includes(q)) ? 'flex' : 'none'; });
     }
-    async function editChat(chat) {
+    let editingChatId = null;
+    function editChat(chat) {
         if (!chat || !isChatManager(chat)) return alert('اجازه ویرایش این گروه را ندارید.');
-        const name = prompt('نام جدید گروه یا کانال:', chat.name || ''); if (!name || !name.trim()) return;
-        const bio = prompt('توضیحات جدید (خالی = بدون تغییر):', chat.bio || '');
-        try { await apiRequest('/chats/' + encodeURIComponent(chat.id) + '/edit', 'POST', { name: name.trim(), bio: bio || chat.bio || '' }); await loadChats(); alert('اطلاعات گفتگو به‌روزرسانی شد.'); }
-        catch(e) { alert('ویرایش انجام نشد: ' + e.message); }
+        editingChatId = chat.id;
+        document.getElementById('editChatName').value = chat.name || '';
+        document.getElementById('editChatBio').value = chat.bio || chat.description || '';
+        document.getElementById('editChatAvatarFile').value = '';
+        document.getElementById('editChatAvatarPreview').style.display = 'none';
+        const currentAvatar = document.getElementById('editChatAvatarCurrent');
+        currentAvatar.innerHTML = '';
+        const avatar = chat.avatar_url || chat.avatar || (chat.type === 'channel' ? '📢' : '👥');
+        if (typeof avatar === 'string' && /^https?:\\/\\//i.test(avatar)) {
+            const img = document.createElement('img');
+            img.src = avatar; img.alt = 'عکس فعلی گروه';
+            img.style.cssText = 'width:100%;height:100%;object-fit:cover;border-radius:inherit';
+            currentAvatar.appendChild(img);
+        } else {
+            currentAvatar.textContent = avatar;
+        }
+        document.getElementById('editChatStatus').textContent = '';
+        openModal('editChatModal');
+    }
+    async function saveEditedChat() {
+        if (!editingChatId) return;
+        const name = document.getElementById('editChatName').value.trim();
+        const bio = document.getElementById('editChatBio').value.trim();
+        const file = document.getElementById('editChatAvatarFile').files?.[0];
+        if (name.length < 2) return alert('نام گروه یا کانال باید حداقل ۲ نویسه باشد.');
+        const button = document.getElementById('editChatSaveBtn');
+        const status = document.getElementById('editChatStatus');
+        button.disabled = true;
+        status.textContent = 'در حال ذخیره تغییرات...';
+        try {
+            await apiRequest('/chats/' + encodeURIComponent(editingChatId) + '/edit', 'POST', { name, bio });
+            if (file) {
+                status.textContent = 'در حال بارگذاری عکس گروه...';
+                await uploadAvatarFile('/chats/' + encodeURIComponent(editingChatId) + '/avatar', file, editingChatId);
+            }
+            await loadChats();
+            const updated = chatCache.find(c => c.id === editingChatId);
+            if (updated && currentChatId === editingChatId) {
+                const title = document.getElementById('chatTitle');
+                if (title) title.textContent = updated.name || name;
+            }
+            closeModal('editChatModal');
+            alert('تغییرات گروه با موفقیت ذخیره شد.');
+            editingChatId = null;
+        } catch(e) {
+            status.textContent = 'خطا: ' + e.message;
+            alert('ذخیره تغییرات کامل نشد: ' + e.message);
+            await loadChats().catch(() => {});
+        } finally {
+            button.disabled = false;
+        }
     }
     async function joinChat(chat) {
         if (!requireLogin()) return;
