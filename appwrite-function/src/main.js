@@ -223,16 +223,26 @@ async function requireOwner(req, res, headers) {
 async function getChat(id) { return getRow("chats", id); }
 async function getMessageWithSender(row) {
   const sender = row ? await getRow("profiles", row.sender_id) : null;
-  const content = row && row.is_deleted ? "این پیام حذف شده است." : (row ? row.content : "");
+  const content = row && row.is_deleted ? "این پیام برای همه حذف شده است." : (row ? row.content : "");
+  const senderId = String(row?.sender_id || "");
+  let guestName = "مهمان";
+  if (senderId.startsWith("guest_")) {
+    const suffix = senderId.slice(senderId.indexOf("_", 6) + 1);
+    if (suffix) {
+      try { guestName = decodeURIComponent(suffix).slice(0, 30) || "مهمان"; } catch (_) {}
+    }
+  }
+  const displayName = sender ? (sender.display_name || sender.username) : (senderId.startsWith("guest_") ? guestName : "کاربر حذف‌شده");
+  const displayUsername = sender ? sender.username : (senderId.startsWith("guest_") ? guestName : "");
   return {
     ...row,
     id: row.$id,
     text: content,
     content: content,
-    username: sender ? sender.username : (String(row.sender_id || "").startsWith("guest_") ? "مهمان" : "کاربر حذف‌شده"),
-    name: sender ? (sender.display_name || sender.username) : (String(row.sender_id || "").startsWith("guest_") ? "مهمان" : "کاربر حذف‌شده"),
-    sender_name: sender ? (sender.display_name || sender.username) : (String(row.sender_id || "").startsWith("guest_") ? "مهمان" : "کاربر حذف‌شده"),
-    sender_username: sender ? sender.username : (String(row.sender_id || "").startsWith("guest_") ? "مهمان" : ""),
+    username: displayUsername,
+    name: displayName,
+    sender_name: displayName,
+    sender_username: displayUsername,
     avatar: sender ? (sender.avatar_url || "👽") : "👽",
     sender_avatar: sender ? (sender.avatar_url || "👽") : "👽",
     role: sender ? (sender.role || "user") : "user",
@@ -724,8 +734,15 @@ export default async ({ req, res, log, error }) => {
       const body = await readBody(req);
       let user = await getUser(req);
       const guestId = String(body.guest_id || "");
-      const isGuest = !user && /^guest_[a-f0-9]{24,64}$/.test(guestId);
-      if (!user && isGuest) user = { id: guestId, username: "مهمان", display_name: "مهمان", role: "guest" };
+      const isGuest = !user && /^guest_[a-f0-9]{24,64}(?:_[A-Za-z0-9%_-]{1,120})?$/.test(guestId);
+      let guestName = "مهمان";
+      if (isGuest) {
+        const suffix = guestId.slice(guestId.indexOf("_", 6) + 1);
+        if (suffix) {
+          try { guestName = decodeURIComponent(suffix).trim().slice(0, 30) || "مهمان"; } catch (_) {}
+        }
+      }
+      if (!user && isGuest) user = { id: guestId, username: guestName, display_name: guestName, role: "guest" };
       if (!user) return respond({ error: "برای ارسال پیام، حساب بسازید یا به‌صورت مهمان وارد شوید." }, 401);
       const chatId = String(body.chat_id || "");
       const content = String(body.content ?? body.text ?? "").trim();
