@@ -78,6 +78,12 @@
     .msg-tools { position: absolute; top: 0; left: -35px; opacity: 0; transition: 0.2s; }
     .mine .msg-tools { left: auto; right: -35px; }
     .msg-container:hover .msg-tools, .msg-container:active .msg-tools { opacity: 1; }
+    /* در موبایل hover وجود ندارد؛ دکمه سه‌نقطه باید همیشه قابل لمس باشد. */
+    @media (hover: none), (pointer: coarse) {
+        .msg-tools, .mine .msg-tools { position: relative; top: auto; left: auto; right: auto; opacity: 1; flex-shrink: 0; }
+        .msg-container { gap: 6px; }
+        .tool-btn { opacity: 1; width: 32px; height: 32px; }
+    }
     .tool-btn { width: 28px; height: 28px; border-radius: 50%; background: rgba(0,0,0,0.4); color: white; display: flex; align-items: center; justify-content: center; cursor: pointer; font-size: 12px; border: 1px solid rgba(255,255,255,0.2); backdrop-filter: blur(5px); }
 
     .chat-footer { padding: 12px 15px; background: var(--theme-nav); border-top: 1px solid var(--theme-border); display: flex; align-items: center; gap: 10px; transition: 0.3s; }
