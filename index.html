@@ -319,7 +319,7 @@
 <script>
     // احراز هویت از طریق Cloudflare Worker؛ هیچ کلید محرمانه‌ای در فایل عمومی نیست.
     const API_BASE = "https://chat-galaxy-api.fra.appwrite.run";
-    let authToken = sessionStorage.getItem("galaxy_auth_token") || "";
+    let authToken = localStorage.getItem("galaxy_auth_token") || "";
     let serverRole = "user";
 
     let myProfile = {
@@ -646,7 +646,7 @@
             if (!result?.token || !result?.user?.id) throw new Error("پاسخ ورود از سرور کامل نیست.");
             const isSameAccount = localStorage.getItem("auth_user_id") === result.user.id;
             authToken = result.token;
-            sessionStorage.setItem("galaxy_auth_token", authToken);
+            localStorage.setItem("galaxy_auth_token", authToken);
             myProfile.id = result.user.id;
             serverRole = result.user.role === "owner" ? "owner" : "user";
             myProfile.username = "@" + result.user.username;
@@ -692,7 +692,7 @@
         try {
             const result = await apiRequest("/owner/register", "POST", { username, password, key });
             if (!result.token || result.user?.role !== "owner") throw new Error("پاسخ سرور برای ساخت مالک معتبر نیست.");
-            authToken = result.token; sessionStorage.setItem("galaxy_auth_token", authToken);
+            authToken = result.token; localStorage.setItem("galaxy_auth_token", authToken);
             myProfile.id = result.user.id; myProfile.username = "@" + result.user.username;
             myProfile.name = result.user.username; myProfile.avatar = "👽"; serverRole = "owner";
             localStorage.setItem("auth_user_id", result.user.id); localStorage.setItem("user_id", myProfile.id);
@@ -740,7 +740,7 @@
             }
         } catch (error) {
             authToken = "";
-            sessionStorage.removeItem("galaxy_auth_token");
+            localStorage.removeItem("galaxy_auth_token");
             document.getElementById("authModal").style.display = "flex";
             document.getElementById("authStatus").textContent = "نشست قبلی معتبر نیست؛ دوباره وارد شو.";
         }
