@@ -771,7 +771,8 @@
         } catch (error) {
             status.textContent = error.message || "ارتباط با سرور برقرار نشد.";
             if (mode === "register" && /قبلاً ثبت شده/.test(status.textContent)) {
-                status.textContent += " اگر این حساب متعلق به توست، گزینه ورود را انتخاب کن.";
+                setAuthMode('login');
+                status.textContent = "این نام کاربری قبلاً ثبت شده است. رمز حساب را وارد کن و دکمه ورود را بزن.";
             }
         } finally {
             button.disabled = false;
