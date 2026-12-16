@@ -327,7 +327,7 @@
             <button onclick="openCreateGroup('channel')" class="bg-purple-600/80 text-white py-3 rounded-xl text-sm font-bold shadow-lg flex items-center justify-center gap-2 hover:bg-purple-700 transition"><i class="fas fa-bullhorn"></i> کانال جدید</button>
         </div>
         <div class="chat-search"><i class="fas fa-search"></i><input id="chatSearchInput" type="search" placeholder="جست‌وجوی گروه و کانال..." oninput="filterChatList()"></div>
-        <div class="chat-filters"><button class="chat-filter active" onclick="setChatFilter('all',this)">همه</button><button class="chat-filter" onclick="setChatFilter('group',this)">گروه‌ها</button><button class="chat-filter" onclick="setChatFilter('channel',this)">کانال‌ها</button></div>
+        <div class="chat-filters"><button class="chat-filter active" onclick="setChatFilter('all',this)">همه</button><button class="chat-filter" onclick="setChatFilter('group',this)">گروه‌ها</button><button class="chat-filter" onclick="setChatFilter('channel',this)">کانال‌ها</button><button class="chat-filter" onclick="setChatFilter('private',this)">خصوصی</button></div>
         <button onclick="loadChats()" class="w-full bg-slate-700/50 text-white py-2 rounded-xl text-sm mb-4 hover:bg-slate-700 transition"><i class="fas fa-sync-alt"></i> بروزرسانی لیست</button>
         <div id="chatItems"></div>
     </div>
@@ -1017,7 +1017,7 @@
         try {
             const result = await apiRequest('/chats');
             const incoming = Array.isArray(result) ? result : (Array.isArray(result.chats) ? result.chats : []);
-            chatCache = incoming.filter(c => c && c.id && c.type !== 'private');
+            chatCache = incoming.filter(c => c && c.id);
             container.innerHTML = '';
             if (!chatCache.length) {
                 container.innerHTML = '<div class="profile-empty">هنوز گروه یا کانالی ساخته نشده است.</div>';
@@ -1026,7 +1026,7 @@
             chatCache.forEach(chat => {
                 const div = document.createElement('div');
                 div.className = 'chat-item';
-                div.dataset.chatType = chat.type === 'channel' ? 'channel' : 'group';
+                div.dataset.chatType = chat.type === 'private' ? 'private' : chat.type === 'channel' ? 'channel' : 'group';
                 div.dataset.chatName = String(chat.name || '').toLocaleLowerCase('fa');
 
                 const avatar = document.createElement('div');
@@ -1047,7 +1047,7 @@
                 const memberCount = Array.isArray(chat.members) ? chat.members.length : Number(chat.member_count || 0);
                 const sub = document.createElement('div');
                 sub.className = 'chat-kind';
-                sub.textContent = (chat.type === 'channel' ? 'کانال' : 'گروه') + ' · ' + memberCount + ' عضو';
+                sub.textContent = chat.type === 'private' ? 'گفتگوی خصوصی' : (chat.type === 'channel' ? 'کانال' : 'گروه') + ' · ' + memberCount + ' عضو';
                 details.append(title, sub);
 
                 const actions = document.createElement('div');
@@ -1069,7 +1069,7 @@
                     open.onclick = e => { e.stopPropagation(); openChat(chat.id, chat.name, chat.avatar || chat.avatar_url); };
                     actions.appendChild(open);
                 }
-                if (isChatManager(chat)) {
+                if (chat.type !== 'private' && isChatManager(chat)) {
                     const edit = document.createElement('button');
                     edit.className = 'chat-filter';
                     edit.textContent = 'ویرایش';
@@ -1136,8 +1136,9 @@
             await loadChats();
             const updated = chatCache.find(c => c.id === editingChatId);
             if (updated && currentChatId === editingChatId) {
-                const title = document.getElementById('chatTitle');
+                const title = document.getElementById('activeChatName');
                 if (title) title.textContent = updated.name || name;
+                setAvatarContent(document.getElementById('activeChatAvatar'), updated.avatar_url || updated.avatar || '👥');
             }
             closeModal('editChatModal');
             alert('تغییرات گروه با موفقیت ذخیره شد.');
