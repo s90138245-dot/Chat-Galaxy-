@@ -212,15 +212,22 @@ async function getMessageWithSender(row) {
 }
 
 export default async ({ req, res, log, error }) => {
-  const origin = req.headers.origin || req.headers.Origin || "";
+  const requestHeaders = req.headers || {};
+  const rawOrigin = requestHeaders.origin || requestHeaders.Origin ||
+    (typeof requestHeaders.get === "function" ? requestHeaders.get("origin") : "") || "";
+  const origin = String(rawOrigin).replace(/\\/$/, "");
+  const originAllowed = origin === ALLOWED_ORIGIN;
   const headers = {
-    "Access-Control-Allow-Origin": origin === ALLOWED_ORIGIN ? ALLOWED_ORIGIN : "null",
-    "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type, Authorization",
+    ...(originAllowed ? { "Access-Control-Allow-Origin": ALLOWED_ORIGIN } : {}),
+    "Access-Control-Allow-Methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Requested-With",
     "Access-Control-Max-Age": "86400",
     "Vary": "Origin"
   };
-  if (req.method === "OPTIONS") return res.empty(204, headers);
+  if (req.method === "OPTIONS") {
+    if (!originAllowed) return res.empty(403, headers);
+    return res.empty(204, headers);
+  }
 
   try {
     const path = (req.path || "/").replace(/\/+$/, "") || "/";
