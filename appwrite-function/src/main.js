@@ -119,29 +119,33 @@ async function listRows(table, queries) {
   const data = await appwrite(tablePath(table) + "/query", "POST", { queries: queries || [], total: true });
   return Array.isArray(data.rows) ? data.rows : [];
 }
+function isValidRowId(id) {
+  return /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,35}$/.test(String(id == null ? "" : id));
+}
 async function getRow(table, id) {
+  // Never send an invalid legacy/external identifier to an Appwrite rowId path.
+  if (!isValidRowId(id)) return null;
   try {
-    return await appwrite(tablePath(table) + "/" + encodeURIComponent(id), "GET");
+    return await appwrite(tablePath(table) + "/" + encodeURIComponent(String(id)), "GET");
   } catch (e) {
     if (e.status === 404) return null;
     throw e;
   }
 }
 async function createRow(table, data, id) {
-  // Appwrite rowId is a UID: 1-36 ASCII letters, digits, dot, hyphen or underscore,
-  // and it cannot begin with punctuation. Keep valid IDs unchanged; normalize any
-  // unexpected external/legacy ID to a deterministic 32-character hex UID.
+  // Appwrite rowId is a UID: 1-36 ASCII letters, digits, dot, hyphen or underscore.
+  // Normalize unexpected IDs before sending them to Appwrite.
   const rawId = id == null ? randomId(16) : String(id);
-  const rowId = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,35}$/.test(rawId)
-    ? rawId
-    : (await sha256(rawId)).slice(0, 32);
+  const rowId = isValidRowId(rawId) ? rawId : (await sha256(rawId)).slice(0, 32);
   return appwrite(tablePath(table), "POST", { rowId: rowId, data: data });
 }
 async function updateRow(table, id, data) {
-  return appwrite(tablePath(table) + "/" + encodeURIComponent(id), "PATCH", { data: data });
+  if (!isValidRowId(id)) throw new Error("شناسه رکورد برای ویرایش معتبر نیست.");
+  return appwrite(tablePath(table) + "/" + encodeURIComponent(String(id)), "PATCH", { data: data });
 }
 async function deleteRow(table, id) {
-  try { await appwrite(tablePath(table) + "/" + encodeURIComponent(id), "DELETE"); }
+  if (!isValidRowId(id)) return;
+  try { await appwrite(tablePath(table) + "/" + encodeURIComponent(String(id)), "DELETE"); }
   catch (e) { if (e.status !== 404) throw e; }
 }
 async function findOne(table, attribute, value) {
