@@ -166,6 +166,7 @@ function publicChat(row, memberRole, memberCount) {
     description: row.description || "",
     is_private: Boolean(row.is_private),
     member_role: memberRole || null,
+    is_member: Boolean(memberRole),
     member_count: memberCount || 0,
     created_at: row.$createdAt
   };
@@ -392,8 +393,10 @@ export default async ({ req, res, log, error }) => {
       const chatId = decodeURIComponent(match[1]);
       const chat = await getChat(chatId);
       if (!chat) return respond({ error: "گفتگو پیدا نشد." }, 404);
-      if (!(await membership(chatId, user.id))) await createRow("memberships", { chat_id: chatId, user_id: user.id, role: "member", joined_at: nowIso() });
-      return respond({ status: "ok", joined: true });
+      let member = await membership(chatId, user.id);
+      if (!member) member = await createRow("memberships", { chat_id: chatId, user_id: user.id, role: "member", joined_at: nowIso() });
+      const members = await listRows("memberships", [queryEqual("chat_id", chatId), queryLimit(1000)]);
+      return respond({ status: "ok", joined: true, chat: publicChat(chat, member.role, members.length) });
     }
 
     match = path.match(/^\/chats\/([^/]+)\/edit$/);
@@ -606,12 +609,18 @@ export default async ({ req, res, log, error }) => {
       const body = await readBody(req);
       const reason = String(body.reason || "").trim();
       if (!reason) return respond({ error: "دلیل گزارش را وارد کنید." }, 400);
+      const messageId = String(body.message_id || "");
+      const chatId = String(body.chat_id || "");
+      if (!messageId || !chatId) return respond({ error: "شناسه پیام یا گفتگو ارسال نشده است." }, 400);
+      const message = await getRow("messages", messageId);
+      if (!message || message.chat_id !== chatId) return respond({ error: "پیام موردنظر پیدا نشد." }, 404);
+      const reportId = randomId(16);
       await createRow("reports", {
-        reporter_id: user.id, target_user_id: String(body.target_user_id || ""),
-        chat_id: String(body.chat_id || ""), message_id: String(body.message_id || ""),
+        reporter_id: user.id, target_user_id: String(body.target_user_id || message.sender_id || ""),
+        chat_id: chatId, message_id: messageId,
         reason: reason, status: "pending", created_at: nowIso()
-      });
-      return respond({ status: "ok" }, 201);
+      }, reportId);
+      return respond({ status: "ok", report_id: reportId }, 201);
     }
 
     if (path === "/owner/reports" && method === "GET") {
