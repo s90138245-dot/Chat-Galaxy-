@@ -409,7 +409,13 @@ export default async ({ req, res, log, error }) => {
       for (const membershipRow of mine) {
         if (!theirsSet.has(membershipRow.chat_id)) continue;
         const candidate = await getChat(membershipRow.chat_id);
-        if (candidate && candidate.type === "private") { chat = candidate; break; }
+        if (!candidate || candidate.type !== "private") continue;
+        const participants = await listRows("memberships", [queryEqual("chat_id", candidate.$id), queryLimit(10)]);
+        const participantIds = new Set(participants.map(item => item.user_id));
+        if (participants.length === 2 && participantIds.has(user.id) && participantIds.has(targetId)) {
+          chat = candidate;
+          break;
+        }
       }
       if (!chat) {
         const id = randomId(16);
@@ -584,6 +590,31 @@ export default async ({ req, res, log, error }) => {
       return new Response(bytes, { status: 200, headers: {
         ...headers,
         "Content-Type": fileResponse.headers.get("content-type") || "image/jpeg",
+        "Content-Length": String(bytes.byteLength),
+        "Cache-Control": "public, max-age=86400",
+        "X-Content-Type-Options": "nosniff"
+      }});
+    }
+
+    // ارائه عمومی عکس‌های پروفایل و گروه؛ فایل‌ها در Storage نگهداری می‌شوند.
+    const avatarMatch = path.match(/^\/avatars\/([^/]+)$/);
+    if (avatarMatch && method === "GET") {
+      const fileId = decodeURIComponent(avatarMatch[1]);
+      const bucketId = "6b22c3e300204dd1e2d0";
+      const key = process.env.APPWRITE_API_KEY;
+      if (!key) return respond({ error: "کلید دسترسی فایل‌های سرور تنظیم نشده است." }, 500);
+      const fileResponse = await fetch(APPWRITE_ENDPOINT + "/storage/buckets/" + encodeURIComponent(bucketId) + "/files/" + encodeURIComponent(fileId) + "/view", {
+        headers: { "X-Appwrite-Project": APPWRITE_PROJECT_ID, "X-Appwrite-Key": key }
+      });
+      if (!fileResponse.ok) {
+        const detail = await fileResponse.text();
+        return respond({ error: "دریافت تصویر از فضای ذخیره‌سازی ناموفق بود.", detail: detail.slice(0, 300) }, fileResponse.status);
+      }
+      const bytes = await fileResponse.arrayBuffer();
+      const contentType = fileResponse.headers.get("content-type") || "application/octet-stream";
+      return new Response(bytes, { status: 200, headers: {
+        ...headers,
+        "Content-Type": contentType,
         "Content-Length": String(bytes.byteLength),
         "Cache-Control": "public, max-age=86400",
         "X-Content-Type-Options": "nosniff"
