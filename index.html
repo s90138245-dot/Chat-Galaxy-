@@ -138,30 +138,13 @@
   </div>
 </div>
 
-<!-- مودال ساخت پروفایل (اولین ورود) -->
 <div id="setupModal">
     <div class="setup-content">
-        <div class="text-5xl mb-4">👋</div>
-        <h2 class="text-2xl font-bold mb-2">خوش اومدی به کهکشان چت!</h2>
-        <p class="text-gray-400 text-sm mb-4">یک شخصیت فضایی برای خودت انتخاب کن.</p>
-        
-        <div class="emoji-grid" id="setupEmojiGrid">
-            <div class="emoji-option" onclick="selectSetupEmoji('👽', this)">👽</div>
-            <div class="emoji-option" onclick="selectSetupEmoji('👨‍🚀', this)">👨‍🚀</div>
-            <div class="emoji-option" onclick="selectSetupEmoji('👾', this)">👾</div>
-            <div class="emoji-option" onclick="selectSetupEmoji('🤖', this)">🤖</div>
-            <div class="emoji-option" onclick="selectSetupEmoji('🦊', this)">🦊</div>
-            <div class="emoji-option" onclick="selectSetupEmoji('🐱', this)">🐱</div>
-            <div class="emoji-option" onclick="selectSetupEmoji('🦁', this)">🦁</div>
-            <div class="emoji-option" onclick="selectSetupEmoji('🐼', this)">🐼</div>
-            <div class="emoji-option" onclick="selectSetupEmoji('🐧', this)">🐧</div>
-            <div class="emoji-option" onclick="selectSetupEmoji('🦉', this)">🦉</div>
-        </div>
-
-        <input type="text" id="setupName" placeholder="اسم نمایشی شما" class="w-full bg-slate-800 text-white rounded-xl p-3 mb-3 border border-slate-700 outline-none text-center">
-        <input type="text" id="setupId" placeholder="آیدی (مثلاً @ali)" class="w-full bg-slate-800 text-white rounded-xl p-3 mb-3 border border-slate-700 outline-none text-center" dir="ltr">
-        
-        <button onclick="createInitialProfile()" class="w-full bg-indigo-600 text-white py-3 rounded-xl font-bold hover:bg-indigo-700 transition">ورود به چت</button>
+        <div class="text-5xl mb-4">🌌</div>
+        <h2 class="text-2xl font-bold mb-2">به کهکشان چت خوش آمدی</h2>
+        <p class="text-gray-400 text-sm mb-4">برای شروع فقط یک نام انتخاب کن؛ ساخت حساب لازم نیست.</p>
+        <input type="text" id="setupName" maxlength="30" placeholder="نام نمایشی شما" autocomplete="nickname" class="w-full bg-slate-800 text-white rounded-xl p-3 mb-3 border border-slate-700 outline-none text-center">
+        <button onclick="createInitialProfile()" class="w-full bg-indigo-600 text-white py-3 rounded-xl font-bold hover:bg-indigo-700 transition">شروع گفتگو</button>
     </div>
 </div>
 
@@ -309,7 +292,7 @@
             <a href="https://rubika.ir/aihoshyar" target="_blank" class="icon-btn text-blue-500" title="کانال روبیکا">
                 <i class="fas fa-paper-plane"></i>
             </a>
-            <button onclick="openModal('authModal')" class="icon-btn text-emerald-400" title="ساخت حساب اختیاری"><i class="fas fa-user-plus"></i></button>
+            <button id="optionalSignupBtn" onclick="openModal('authModal')" class="icon-btn text-emerald-400" title="ثبت‌نام اختیاری" aria-label="ثبت‌نام اختیاری"><i class="fas fa-user-plus"></i></button>
             <button onclick="toggleTheme()" class="icon-btn text-yellow-400"><i class="fas fa-moon" id="themeIcon"></i></button>
             <button onclick="openModal('profileModal')" class="icon-btn"><i class="fas fa-cog"></i></button>
         </div>
@@ -618,16 +601,25 @@
     function startGuestMode() {
         authToken = '';
         myProfile.id = getGuestId();
-        myProfile.name = 'مهمان';
-        myProfile.username = 'مهمان';
+        myProfile.name = localStorage.getItem('guest_name') || '';
+        myProfile.username = myProfile.name || 'مهمان';
         myProfile.avatar = '👽';
         myProfile.bio = '';
         serverRole = 'guest';
         const ownerButton = document.getElementById('ownerPanelBtn');
         if (ownerButton) ownerButton.style.display = 'none';
         document.getElementById('authModal').style.display = 'none';
+        if (!myProfile.name) {
+            document.getElementById('setupName').value = '';
+            document.getElementById('setupModal').style.display = 'flex';
+            return;
+        }
         updateProfileUI();
         initApp();
+    }
+    function getGuestSenderId() {
+        const name = String(myProfile.name || 'مهمان').trim().slice(0, 30) || 'مهمان';
+        return getGuestId() + '_' + encodeURIComponent(name).slice(0, 120);
     }
     function isChatManager(chat) {
         return serverRole === 'owner' || !!(chat && (
@@ -748,7 +740,7 @@
             } else {
                 document.getElementById("authModal").style.display = "none";
                 document.getElementById("setupName").value = myProfile.name;
-                document.getElementById("setupId").value = myProfile.username;
+                
                 document.getElementById("setupModal").style.display = "flex";
                 await refreshOwnerAccess();
             }
@@ -779,7 +771,7 @@
             localStorage.setItem("auth_user_id", result.user.id); localStorage.setItem("user_id", myProfile.id);
             localStorage.setItem("user_name", myProfile.name); localStorage.setItem("user_username", myProfile.username); localStorage.setItem("user_avatar", myProfile.avatar);
             document.getElementById("authModal").style.display = "none";
-            document.getElementById("setupName").value = myProfile.name; document.getElementById("setupId").value = myProfile.username;
+            document.getElementById("setupName").value = myProfile.name; 
             document.getElementById("setupModal").style.display = "flex";
             document.getElementById("ownerRegKey").value = "";
             await refreshOwnerAccess();
@@ -818,7 +810,7 @@
             await refreshOwnerAccess();
             if (!localStorage.getItem("user_name")) {
                 document.getElementById("setupName").value = myProfile.name;
-                document.getElementById("setupId").value = myProfile.username;
+                
                 document.getElementById("setupModal").style.display = "flex";
             } else {
                 updateProfileUI();
@@ -858,15 +850,31 @@
     }
 
     async function createInitialProfile() {
-        const name = document.getElementById('setupName').value.trim();
-        const id = document.getElementById('setupId').value.trim();
-        if(!name || !id) return alert("اسم و آیدی را وارد کنید");
-        if (!authToken || !myProfile.id) return alert("ابتدا وارد حساب کاربری شو.");
+        const name = document.getElementById('setupName').value.trim().replace(/\s+/g, ' ').slice(0, 30);
+        if (!name) return alert('یک نام برای نمایش در گفتگوها وارد کن.');
+        if (!authToken) {
+            myProfile.id = getGuestId();
+            myProfile.name = name;
+            myProfile.username = name;
+            myProfile.avatar = '👽';
+            myProfile.bio = '';
+            serverRole = 'guest';
+            localStorage.setItem('guest_name', name);
+            localStorage.setItem('user_name', name);
+            localStorage.setItem('user_username', name);
+            localStorage.setItem('user_avatar', myProfile.avatar);
+            document.getElementById('setupModal').style.display = 'none';
+            updateProfileUI();
+            initApp();
+            return;
+        }
+        if (!myProfile.id || !myProfile.username) return alert('اطلاعات حساب کامل نیست؛ دوباره ثبت‌نام کن.');
         try {
-            const saved = await apiRequest('/profile', 'POST', { display_name: name, username: id, bio: '' });
+            const username = String(myProfile.username).replace(/^@/, '');
+            const saved = await apiRequest('/profile', 'POST', { display_name: name, username, bio: '' });
             myProfile.name = saved.user.display_name || name;
             myProfile.username = '@' + saved.user.username;
-            myProfile.avatar = tempSetupEmoji;
+            myProfile.avatar = saved.user.avatar_url || '👽';
             myProfile.bio = saved.user.bio || '';
             localStorage.setItem('user_id', myProfile.id);
             localStorage.setItem('user_name', myProfile.name);
@@ -876,7 +884,7 @@
             document.getElementById('setupModal').style.display = 'none';
             updateProfileUI();
             initApp();
-        } catch (error) { alert('ذخیره پروفایل اولیه ناموفق بود: ' + error.message); }
+        } catch (error) { alert('ذخیره نام پروفایل ناموفق بود: ' + error.message); }
     }
 
     function updateProfileUI() {
@@ -1224,7 +1232,7 @@
             chat_id: currentChatId,
             content,
             reply_to: replyTo?.id || null,
-            ...(!authToken ? { guest_id: getGuestId() } : {})
+            ...(!authToken ? { guest_id: getGuestSenderId() } : {})
         };
         try {
             await apiRequest('/messages', 'POST', payload);
