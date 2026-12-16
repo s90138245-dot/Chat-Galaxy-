@@ -888,6 +888,7 @@
                 if (groupFile) {
                     const uploaded = await uploadAvatarFile('/chats/' + encodeURIComponent(chatId) + '/avatar', groupFile, chatId);
                     created.avatar_url = uploaded.avatar_url;
+                    await loadChats();
                 }
                 const found = chatCache.find(c => c.id === chatId) || created;
                 await openChat(chatId, found.name || name, found.avatar_url || found.avatar || avatar);
