@@ -128,7 +128,14 @@ async function getRow(table, id) {
   }
 }
 async function createRow(table, data, id) {
-  return appwrite(tablePath(table), "POST", { rowId: id || randomId(16), data: data });
+  // Appwrite rowId is a UID: 1-36 ASCII letters, digits, dot, hyphen or underscore,
+  // and it cannot begin with punctuation. Keep valid IDs unchanged; normalize any
+  // unexpected external/legacy ID to a deterministic 32-character hex UID.
+  const rawId = id == null ? randomId(16) : String(id);
+  const rowId = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,35}$/.test(rawId)
+    ? rawId
+    : (await sha256(rawId)).slice(0, 32);
+  return appwrite(tablePath(table), "POST", { rowId: rowId, data: data });
 }
 async function updateRow(table, id, data) {
   return appwrite(tablePath(table) + "/" + encodeURIComponent(id), "PATCH", { data: data });
