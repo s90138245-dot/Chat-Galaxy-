@@ -125,25 +125,24 @@
 
 
 <!-- ورود و ثبت‌نام -->
-<div id="authModal" class="modal-overlay" style="display:none; z-index:600;">
+<div id="authModal" class="modal-overlay" style="display:flex; z-index:600;">
   <div class="modal-content">
     <div class="text-4xl text-center mb-3">🌌</div>
     <h2 class="text-xl font-bold text-center mb-2">ورود به کهکشان چت</h2>
-    <p class="text-xs text-gray-400 text-center mb-4">بدون حساب هم می‌توانی وارد گفتگوهای عمومی شوی.</p>
+    <p class="text-xs text-gray-400 text-center mb-4">برای ادامه وارد حساب شو یا حساب جدید بساز.</p>
     <input id="authUsername" type="text" autocomplete="username" placeholder="نام کاربری انگلیسی (بدون @)" class="w-full bg-slate-800 text-white rounded-xl p-3 mb-3 border border-slate-700 outline-none text-left" dir="ltr">
     <input id="authPassword" type="password" autocomplete="current-password" placeholder="رمز عبور (حداقل ۱۰ نویسه)" class="w-full bg-slate-800 text-white rounded-xl p-3 mb-3 border border-slate-700 outline-none text-left" dir="ltr">
     <button id="authSubmitBtn" onclick="submitAuth('login')" class="w-full bg-indigo-700 text-white py-3 rounded-xl font-bold mb-2">ورود به حساب</button>
     <button id="authModeToggle" onclick="setAuthMode('register')" class="w-full text-indigo-300 py-2 text-sm">حساب نداری؟ ثبت‌نام</button>
-    <button onclick="closeModal('authModal')" class="w-full text-gray-400 py-2 text-sm">ادامه بدون ثبت‌نام</button>
     <p id="authStatus" class="text-sm text-center mt-3 text-gray-300" role="status"></p>
   </div>
 </div>
 
-<div id="setupModal">
+<div id="setupModal" style="display:none;">
     <div class="setup-content">
         <div class="text-5xl mb-4">🌌</div>
-        <h2 class="text-2xl font-bold mb-2">به کهکشان چت خوش آمدی</h2>
-        <p class="text-gray-400 text-sm mb-4">برای شروع فقط یک نام انتخاب کن؛ ساخت حساب لازم نیست.</p>
+        <h2 class="text-2xl font-bold mb-2">پروفایل خود را تکمیل کن</h2>
+        <p class="text-gray-400 text-sm mb-4">یک نام نمایشی برای حساب خود انتخاب کن.</p>
         <input type="text" id="setupName" maxlength="30" placeholder="نام نمایشی شما" autocomplete="nickname" class="w-full bg-slate-800 text-white rounded-xl p-3 mb-3 border border-slate-700 outline-none text-center">
         <button onclick="createInitialProfile()" class="w-full bg-indigo-600 text-white py-3 rounded-xl font-bold hover:bg-indigo-700 transition">شروع گفتگو</button>
     </div>
@@ -585,12 +584,11 @@
     }
     function requireLogin() {
         if (authToken && myProfile.id) return true;
-        if (myProfile.id && myProfile.name) return true;
-        openModal('authModal');
+        openAuthModal();
         return false;
     }
     function guestRequestData() {
-        return authToken ? {} : { guest_id: getGuestSenderId(), guest_name: String(myProfile.name || 'مهمان').slice(0, 30) };
+        return {};
     }
     function setAuthMode(mode) {
         const register = mode === 'register';
@@ -806,7 +804,7 @@
 
     async function restoreSession() {
         if (!authToken) {
-            startGuestMode();
+            openAuthModal();
             return;
         }
         try {
@@ -844,7 +842,8 @@
         } catch (error) {
             authToken = "";
             localStorage.removeItem("galaxy_auth_token");
-            startGuestMode();
+            openAuthModal();
+            document.getElementById("authStatus").textContent = "نشست قبلی معتبر نیست؛ دوباره وارد شو.";
         }
     }
 
@@ -882,21 +881,8 @@
     async function createInitialProfile() {
         const name = document.getElementById('setupName').value.trim().replace(/\s+/g, ' ').slice(0, 30);
         if (!name) return alert('یک نام برای نمایش در گفتگوها وارد کن.');
-        if (!authToken) {
-            myProfile.name = name;
-            myProfile.id = getGuestSenderId();
-            myProfile.username = name;
-            myProfile.avatar = '👽';
-            myProfile.bio = '';
-            serverRole = 'guest';
-            localStorage.setItem('guest_name', name);
-            localStorage.setItem('user_name', name);
-            localStorage.setItem('user_username', name);
-            localStorage.setItem('user_role', 'guest');
-            localStorage.setItem('user_avatar', myProfile.avatar);
-            document.getElementById('setupModal').style.display = 'none';
-            updateProfileUI();
-            initApp();
+        if (!authToken || !myProfile.id) {
+            openAuthModal();
             return;
         }
         if (!myProfile.id || !myProfile.username) return alert('اطلاعات حساب کامل نیست؛ دوباره ثبت‌نام کن.');
