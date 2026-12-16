@@ -230,9 +230,12 @@ async function getMessageWithSender(row) {
     text: content,
     content: content,
     username: sender ? sender.username : "کاربر حذف‌شده",
+    name: sender ? (sender.display_name || sender.username) : "کاربر حذف‌شده",
     sender_name: sender ? (sender.display_name || sender.username) : "کاربر حذف‌شده",
     sender_username: sender ? sender.username : "",
+    avatar: sender ? (sender.avatar_url || "👽") : "👽",
     sender_avatar: sender ? (sender.avatar_url || "👽") : "👽",
+    role: sender ? (sender.role || "user") : "user",
     created_at: row.$createdAt
   };
 }
@@ -320,6 +323,42 @@ export default async ({ req, res, log, error }) => {
       return respond({ status: "ok", user: user });
     }
 
+    if (path === "/profile" && method === "POST") {
+      const user = await getUser(req);
+      if (!user) return respond({ error: "ابتدا وارد حساب شوید." }, 401);
+      const body = await readBody(req);
+      const changes = {};
+      if (body.display_name !== undefined) {
+        const value = String(body.display_name || "").trim();
+        if (value.length < 1 || value.length > 40) return respond({ error: "نام نمایشی باید بین ۱ تا ۴۰ نویسه باشد." }, 400);
+        changes.display_name = value;
+      }
+      if (body.bio !== undefined) {
+        const value = String(body.bio || "").trim();
+        if (value.length > 300) return respond({ error: "بیوگرافی حداکثر ۳۰۰ نویسه باشد." }, 400);
+        changes.bio = value;
+      }
+      if (body.username !== undefined) {
+        const value = String(body.username || "").trim().replace(/^@/, "").toLowerCase();
+        if (!/^[a-z0-9_]{3,20}$/.test(value)) return respond({ error: "آیدی باید ۳ تا ۲۰ حرف انگلیسی، عدد یا _ باشد." }, 400);
+        const existing = await findOne("profiles", "username", value);
+        if (existing && existing.$id !== user.id) return respond({ error: "این آیدی قبلاً استفاده شده است." }, 409);
+        changes.username = value;
+      }
+      if (!Object.keys(changes).length) return respond({ error: "تغییری برای ذخیره ارسال نشده است." }, 400);
+      await updateRow("profiles", user.id, changes);
+      return respond({ status: "ok", user: publicUser(await getRow("profiles", user.id)) });
+    }
+
+    match = path.match(/^\/users\/([^/]+)$/);
+    if (match && method === "GET") {
+      const viewer = await getUser(req);
+      if (!viewer) return respond({ error: "ابتدا وارد حساب شوید." }, 401);
+      const target = await getRow("profiles", decodeURIComponent(match[1]));
+      if (!target || target.is_banned) return respond({ error: "این پروفایل پیدا نشد." }, 404);
+      return respond({ status: "ok", user: publicUser(target) });
+    }
+
     if (path === "/auth/logout" && method === "POST") {
       const token = getToken(req);
       if (token) {
@@ -353,6 +392,33 @@ export default async ({ req, res, log, error }) => {
       }, id);
       const user = publicUser(await getRow("profiles", id));
       return respond({ status: "ok", token: await createSession(user), user: user }, 201);
+    }
+
+    match = path.match(/^\/dm\/([^/]+)$/);
+    if (match && method === "POST") {
+      const user = await getUser(req);
+      if (!user) return respond({ error: "ابتدا وارد حساب شوید." }, 401);
+      const targetId = decodeURIComponent(match[1]);
+      if (!targetId || targetId === user.id) return respond({ error: "نمی‌توانید به خودتان پیام خصوصی بدهید." }, 400);
+      const target = await getRow("profiles", targetId);
+      if (!target || target.is_banned) return respond({ error: "کاربر موردنظر پیدا نشد." }, 404);
+      const mine = await listRows("memberships", [queryEqual("user_id", user.id), queryLimit(1000)]);
+      const theirs = await listRows("memberships", [queryEqual("user_id", targetId), queryLimit(1000)]);
+      const theirsSet = new Set(theirs.map(row => row.chat_id));
+      let chat = null;
+      for (const membershipRow of mine) {
+        if (!theirsSet.has(membershipRow.chat_id)) continue;
+        const candidate = await getChat(membershipRow.chat_id);
+        if (candidate && candidate.type === "private") { chat = candidate; break; }
+      }
+      if (!chat) {
+        const id = randomId(16);
+        chat = await createRow("chats", { type: "private", name: ((user.username || "کاربر") + " و " + (target.username || "کاربر")).slice(0, 80), owner_id: user.id, description: "", is_private: true }, id);
+        await createRow("memberships", { chat_id: id, user_id: user.id, role: "member", joined_at: nowIso() });
+        await createRow("memberships", { chat_id: id, user_id: targetId, role: "member", joined_at: nowIso() });
+        chat = await getChat(id);
+      }
+      return respond({ status: "ok", chat: { ...publicChat(chat, "member", 2), type: "private", peer: publicUser(target) } }, 201);
     }
 
     if (path === "/chats" && method === "GET") {
