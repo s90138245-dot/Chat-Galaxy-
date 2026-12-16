@@ -429,7 +429,13 @@ export default async ({ req, res, log, error }) => {
         if (row.type === "private" && (!user || !(await membership(row.$id, user.id)))) continue;
         const member = user ? await membership(row.$id, user.id) : null;
         const members = await listRows("memberships", [queryEqual("chat_id", row.$id), queryLimit(1000)]);
-        chats.push(publicChat(row, member && member.role, members.length));
+        let item = publicChat(row, member && member.role, members.length);
+        if (row.type === "private" && user) {
+          const peerMembership = members.find(m => m.user_id !== user.id);
+          const peer = peerMembership ? await getRow("profiles", peerMembership.user_id) : null;
+          if (peer) item = { ...item, name: peer.display_name || peer.username, title: peer.display_name || peer.username, avatar_url: peer.avatar_url || "👽", peer: publicUser(peer) };
+        }
+        chats.push(item);
       }
       return respond({ status: "ok", chats: chats });
     }
