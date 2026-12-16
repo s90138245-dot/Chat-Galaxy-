@@ -442,7 +442,7 @@ export default async ({ req, res, log, error }) => {
     if (path === "/chats" && method === "GET") {
       const user = await getUser(req);
       const guestId = String(url.searchParams.get("guest_id") || "");
-      const guest = !user && /^guest_[a-f0-9]{24,64}(?:_[A-Za-z0-9%_-]{1,120})?$/.test(guestId) ? { id: guestId } : null;
+      const guest = !user && /^guest_[a-f0-9]{24,64}(?:_[A-Za-z0-9%_.~-]{1,120})?$/.test(guestId) ? { id: guestId } : null;
       const viewer = user || guest;
       const rows = await listRows("chats", [queryOrder("$createdAt", "desc"), queryLimit(100)]);
       const chats = [];
@@ -465,7 +465,7 @@ export default async ({ req, res, log, error }) => {
       let user = await getUser(req);
       const body = await readBody(req);
       const guestId = String(body.guest_id || "");
-      const isGuest = !user && /^guest_[a-f0-9]{24,64}(?:_[A-Za-z0-9%_-]{1,120})?$/.test(guestId);
+      const isGuest = !user && /^guest_[a-f0-9]{24,64}(?:_[A-Za-z0-9%_.~-]{1,120})?$/.test(guestId);
       if (!user && isGuest) user = { id: guestId, username: "مهمان", display_name: "مهمان", role: "guest" };
       if (!user) return respond({ error: "برای ساخت گفتگو، ابتدا یک نام مهمان انتخاب کنید." }, 401);
       const name = String(body.name || body.title || "").trim();
@@ -488,7 +488,7 @@ export default async ({ req, res, log, error }) => {
       let user = await getUser(req);
       const body = await readBody(req);
       const guestId = String(body.guest_id || "");
-      const isGuest = !user && /^guest_[a-f0-9]{24,64}(?:_[A-Za-z0-9%_-]{1,120})?$/.test(guestId);
+      const isGuest = !user && /^guest_[a-f0-9]{24,64}(?:_[A-Za-z0-9%_.~-]{1,120})?$/.test(guestId);
       if (!user && isGuest) user = { id: guestId, username: "مهمان", display_name: "مهمان", role: "guest" };
       if (!user) return respond({ error: "برای عضویت، ابتدا یک نام مهمان انتخاب کنید." }, 401);
       const chatId = decodeURIComponent(match[1]);
@@ -747,7 +747,7 @@ export default async ({ req, res, log, error }) => {
       const body = await readBody(req);
       let user = await getUser(req);
       const guestId = String(body.guest_id || "");
-      const isGuest = !user && /^guest_[a-f0-9]{24,64}(?:_[A-Za-z0-9%_-]{1,120})?$/.test(guestId);
+      const isGuest = !user && /^guest_[a-f0-9]{24,64}(?:_[A-Za-z0-9%_.~-]{1,120})?$/.test(guestId);
       let guestName = "مهمان";
       if (isGuest) {
         const separator = guestId.indexOf("_", 6);
