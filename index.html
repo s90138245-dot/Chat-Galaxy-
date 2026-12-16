@@ -618,6 +618,7 @@
         myProfile.id = getGuestId();
         myProfile.name = localStorage.getItem('guest_name') || '';
         myProfile.username = myProfile.name || 'مهمان';
+        if (myProfile.name) myProfile.id = getGuestSenderId();
         myProfile.avatar = '👽';
         myProfile.bio = '';
         serverRole = 'guest';
@@ -879,8 +880,8 @@
         const name = document.getElementById('setupName').value.trim().replace(/\s+/g, ' ').slice(0, 30);
         if (!name) return alert('یک نام برای نمایش در گفتگوها وارد کن.');
         if (!authToken) {
-            myProfile.id = getGuestId();
             myProfile.name = name;
+            myProfile.id = getGuestSenderId();
             myProfile.username = name;
             myProfile.avatar = '👽';
             myProfile.bio = '';
