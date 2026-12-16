@@ -432,6 +432,92 @@ export default async ({ req, res, log, error }) => {
       return respond({ status: "ok" });
     }
 
+    // بارگذاری تصویر پروفایل کاربر
+    if (path === "/profile/avatar" && method === "POST") {
+      const user = await getUser(req);
+      if (!user) return respond({ error: "ابتدا وارد حساب شوید." }, 401);
+      if (!req.raw || typeof req.raw.formData !== "function") return respond({ error: "دریافت فایل پشتیبانی نمی‌شود." }, 501);
+      const form = await req.raw.formData();
+      const file = form.get("file");
+      if (!file || typeof file.arrayBuffer !== "function") return respond({ error: "تصویری انتخاب نشده است." }, 400);
+      const mime = String(file.type || "").toLowerCase();
+      if (!["image/jpeg", "image/png", "image/webp"].includes(mime)) return respond({ error: "فقط تصویر JPG، PNG یا WEBP مجاز است." }, 415);
+      if (file.size < 1 || file.size > 4.5 * 1024 * 1024) return respond({ error: "حجم تصویر باید کمتر از ۴.۵ مگابایت باشد." }, 413);
+      const bucketId = "6b22c3e300204dd1e2d0";
+      const fileId = randomId(16);
+      const uploadForm = new FormData();
+      uploadForm.append("fileId", fileId);
+      uploadForm.append("file", new Blob([await file.arrayBuffer()], { type: mime }), String(file.name || "avatar").replace(/[\\/\r\n]/g, "_").slice(0, 100));
+      const key = process.env.APPWRITE_API_KEY;
+      const uploaded = await fetch(APPWRITE_ENDPOINT + "/storage/buckets/" + encodeURIComponent(bucketId) + "/files", {
+        method: "POST",
+        headers: { "X-Appwrite-Project": APPWRITE_PROJECT_ID, "X-Appwrite-Key": key, "Accept": "application/json" },
+        body: uploadForm
+      });
+      const uploadText = await uploaded.text();
+      let uploadData = {};
+      try { uploadData = uploadText ? JSON.parse(uploadText) : {}; } catch (_) {}
+      if (!uploaded.ok) return respond({ error: uploadData.message || "بارگذاری تصویر ناموفق بود." }, uploaded.status);
+      const avatarUrl = "https://chat-galaxy-api.fra.appwrite.run/avatars/" + encodeURIComponent(fileId);
+      await updateRow("profiles", user.id, { avatar_url: avatarUrl });
+      return respond({ status: "ok", avatar_url: avatarUrl });
+    }
+
+    // بارگذاری تصویر گروه یا کانال؛ ستون avatar_url باید در جدول chats ساخته شده باشد.
+    match = path.match(/^\/chats\/([^/]+)\/avatar$/);
+    if (match && method === "POST") {
+      const user = await getUser(req);
+      if (!user) return respond({ error: "ابتدا وارد حساب شوید." }, 401);
+      const chatId = decodeURIComponent(match[1]);
+      const chat = await getChat(chatId);
+      if (!chat) return respond({ error: "گروه پیدا نشد." }, 404);
+      if (!(await canManageChat(chatId, user))) return respond({ error: "فقط مدیر یا مالک گروه می‌تواند عکس آن را تغییر دهد." }, 403);
+      if (!req.raw || typeof req.raw.formData !== "function") return respond({ error: "دریافت فایل پشتیبانی نمی‌شود." }, 501);
+      const form = await req.raw.formData();
+      const file = form.get("file");
+      if (!file || typeof file.arrayBuffer !== "function") return respond({ error: "تصویری انتخاب نشده است." }, 400);
+      const mime = String(file.type || "").toLowerCase();
+      if (!["image/jpeg", "image/png", "image/webp"].includes(mime)) return respond({ error: "فقط تصویر JPG، PNG یا WEBP مجاز است." }, 415);
+      if (file.size < 1 || file.size > 4.5 * 1024 * 1024) return respond({ error: "حجم تصویر باید کمتر از ۴.۵ مگابایت باشد." }, 413);
+      const bucketId = "6b22c3e300204dd1e2d0";
+      const fileId = randomId(16);
+      const uploadForm = new FormData();
+      uploadForm.append("fileId", fileId);
+      uploadForm.append("file", new Blob([await file.arrayBuffer()], { type: mime }), String(file.name || "group-avatar").replace(/[\\/\r\n]/g, "_").slice(0, 100));
+      const key = process.env.APPWRITE_API_KEY;
+      const uploaded = await fetch(APPWRITE_ENDPOINT + "/storage/buckets/" + encodeURIComponent(bucketId) + "/files", {
+        method: "POST",
+        headers: { "X-Appwrite-Project": APPWRITE_PROJECT_ID, "X-Appwrite-Key": key, "Accept": "application/json" },
+        body: uploadForm
+      });
+      const uploadText = await uploaded.text();
+      let uploadData = {};
+      try { uploadData = uploadText ? JSON.parse(uploadText) : {}; } catch (_) {}
+      if (!uploaded.ok) return respond({ error: uploadData.message || "بارگذاری تصویر ناموفق بود." }, uploaded.status);
+      const avatarUrl = "https://chat-galaxy-api.fra.appwrite.run/avatars/" + encodeURIComponent(fileId);
+      await updateRow("chats", chatId, { avatar_url: avatarUrl });
+      return respond({ status: "ok", avatar_url: avatarUrl });
+    }
+
+    // نمایش عمومی تصاویر ذخیره‌شده در فضای Appwrite
+    match = path.match(/^\/avatars\/([^/]+)$/);
+    if (match && method === "GET") {
+      const fileId = decodeURIComponent(match[1]);
+      const key = process.env.APPWRITE_API_KEY;
+      const fileResponse = await fetch(APPWRITE_ENDPOINT + "/storage/buckets/6b22c3e300204dd1e2d0/files/" + encodeURIComponent(fileId) + "/view", {
+        headers: { "X-Appwrite-Project": APPWRITE_PROJECT_ID, "X-Appwrite-Key": key }
+      });
+      if (!fileResponse.ok) return respond({ error: "تصویر پیدا نشد." }, fileResponse.status);
+      const bytes = await fileResponse.arrayBuffer();
+      return new Response(bytes, { status: 200, headers: {
+        ...headers,
+        "Content-Type": fileResponse.headers.get("content-type") || "image/jpeg",
+        "Content-Length": String(bytes.byteLength),
+        "Cache-Control": "public, max-age=86400",
+        "X-Content-Type-Options": "nosniff"
+      }});
+    }
+
     if (path === "/media" && method === "POST") {
       const user = await getUser(req);
       if (!user) return respond({ error: "ابتدا وارد حساب شوید." }, 401);
