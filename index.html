@@ -1385,8 +1385,18 @@
             if (uid) {
                 avatar.setAttribute('role', 'button');
                 avatar.tabIndex = 0;
-                avatar.onclick = () => openUserProfile(uid);
-                avatar.onkeydown = event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); openUserProfile(uid); } };
+                avatar.onclick = event => {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    openUserProfile(uid);
+                };
+                avatar.onkeydown = event => {
+                    if (event.key === 'Enter' || event.key === ' ') {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        openUserProfile(uid);
+                    }
+                };
             }
             const wrapper = document.createElement('div'); wrapper.className = 'msg-content-wrapper';
             const bubble = document.createElement('div'); bubble.className = 'msg-bubble' + (msg.is_pinned ? ' msg-pinned' : '');
@@ -1396,7 +1406,11 @@
             const sender = document.createElement('div'); sender.className = 'msg-sender-name'; sender.style.color = '#fff'; sender.textContent = msg.name || msg.sender_name || msg.username || 'کاربر';
             sender.style.cursor = uid ? 'pointer' : 'default';
             sender.title = uid ? 'نمایش پروفایل' : '';
-            if (uid) sender.onclick = () => openUserProfile(uid);
+            if (uid) sender.onclick = event => {
+                event.preventDefault();
+                event.stopPropagation();
+                openUserProfile(uid);
+            };
             if (msg.role === 'owner' || (mine && serverRole === 'owner') || (currentChat && msg.sender_id === currentChat.owner_id)) { const badge = document.createElement('span'); badge.className = 'official-badge'; badge.textContent = 'مالک رسمی'; sender.appendChild(badge); }
             bubble.appendChild(sender);
             if (msg.reply_to) { const reply = document.createElement('div'); reply.className = 'msg-reply-preview'; const replyData = typeof msg.reply_to === 'object' ? msg.reply_to : messages.find(x => x.id === msg.reply_to); reply.textContent = '↩ ' + (replyData?.name || replyData?.username || 'پاسخ به پیام') + ': ' + (replyData?.content || replyData?.text || (typeof msg.reply_to === 'string' ? 'پیام قبلی' : '')); bubble.appendChild(reply); }
