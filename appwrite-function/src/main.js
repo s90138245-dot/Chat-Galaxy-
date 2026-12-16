@@ -221,7 +221,7 @@ export default async ({ req, res, log, error }) => {
     "Access-Control-Max-Age": "86400"
   };
   if (req.method === "OPTIONS") {
-    return res.empty(204, headers);
+    return res.text("", 204, headers);
   }
 
   try {
