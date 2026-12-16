@@ -215,7 +215,8 @@ export default async ({ req, res, log, error }) => {
   const requestHeaders = req.headers || {};
   const rawOrigin = requestHeaders.origin || requestHeaders.Origin ||
     (typeof requestHeaders.get === "function" ? requestHeaders.get("origin") : "") || "";
-  const origin = String(rawOrigin).replace(/\/$/, "");
+  const originValue = String(rawOrigin);
+  const origin = originValue.endsWith("/") ? originValue.slice(0, -1) : originValue;
   const originAllowed = origin === ALLOWED_ORIGIN;
   const headers = {
     ...(originAllowed ? { "Access-Control-Allow-Origin": ALLOWED_ORIGIN } : {}),
