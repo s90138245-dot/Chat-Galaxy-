@@ -198,6 +198,9 @@
             <div class="emoji-option" onclick="selectProfileEmoji('🦉', this)">🦉</div>
         </div>
 
+        <label class="block text-sm text-gray-300 mb-2">عکس پروفایل</label>
+        <input id="profileAvatarFile" type="file" accept="image/png,image/jpeg,image/webp" class="w-full text-sm mb-3" onchange="previewAvatarFile(this,'profileAvatarPreview')">
+        <img id="profileAvatarPreview" alt="پیش‌نمایش عکس پروفایل" style="display:none;width:84px;height:84px;object-fit:cover;border-radius:50%;margin:0 auto 12px">
         <input type="text" id="profName" placeholder="نام شما" class="w-full bg-slate-800 text-white rounded-xl p-3 mb-3 border border-slate-700 outline-none">
         <input type="text" id="profId" placeholder="آیدی (مثلاً @ali)" class="w-full bg-slate-800 text-white rounded-xl p-3 mb-3 border border-slate-700 outline-none" dir="ltr">
         
@@ -223,6 +226,9 @@
     <div class="modal-content">
         <h2 class="text-xl font-bold mb-4 text-center" id="createGroupTitle">ساخت گروه جدید</h2>
         <input type="text" id="groupName" placeholder="نام گروه یا کانال" class="w-full bg-slate-800 text-white rounded-xl p-3 mb-4 border border-slate-700 outline-none text-center">
+        <label class="block text-sm text-gray-300 mb-2">عکس گروه یا کانال (اختیاری)</label>
+        <input id="groupAvatarFile" type="file" accept="image/png,image/jpeg,image/webp" class="w-full text-sm mb-3" onchange="previewAvatarFile(this,'groupAvatarPreview')">
+        <img id="groupAvatarPreview" alt="پیش‌نمایش عکس گروه" style="display:none;width:84px;height:84px;object-fit:cover;border-radius:16px;margin:0 auto 12px">
         <input type="hidden" id="groupType" value="group">
         <button onclick="createGroup()" class="w-full bg-indigo-600 text-white py-3 rounded-xl font-bold hover:bg-indigo-700 transition">ساخت</button>
         <button onclick="closeModal('createGroupModal')" class="w-full mt-2 text-gray-400 text-sm">لغو</button>
@@ -804,12 +810,54 @@
         });
     }
 
-    function saveProfile() {
+    async function saveProfile() {
         myProfile.name = document.getElementById('profName').value || "کاربر";
         myProfile.username = document.getElementById('profId').value || "user";
         myProfile.avatar = tempProfileEmoji;
-        localStorage.setItem('user_name', myProfile.name); localStorage.setItem('user_username', myProfile.username); localStorage.setItem('user_avatar', myProfile.avatar);
-        updateProfileUI(); alert("پروفایل ذخیره شد!"); closeModal('profileModal');
+        const file = document.getElementById('profileAvatarFile')?.files?.[0];
+        try {
+            if (file) {
+                const uploaded = await uploadAvatarFile('/profile/avatar', file);
+                myProfile.avatar = uploaded.avatar_url;
+            }
+            localStorage.setItem('user_name', myProfile.name);
+            localStorage.setItem('user_username', myProfile.username);
+            localStorage.setItem('user_avatar', myProfile.avatar);
+            updateProfileUI();
+            closeModal('profileModal');
+            alert("پروفایل ذخیره شد.");
+        } catch (error) {
+            alert("ذخیره عکس پروفایل ناموفق بود: " + error.message);
+        }
+    }
+
+    function previewAvatarFile(input, previewId) {
+        const file = input.files && input.files[0];
+        const preview = document.getElementById(previewId);
+        if (!preview) return;
+        if (!file) { preview.style.display = 'none'; return; }
+        if (!/^image\/(png|jpeg|webp)$/.test(file.type) || file.size > 4.5 * 1024 * 1024) {
+            input.value = '';
+            preview.style.display = 'none';
+            alert('فقط تصویر PNG، JPG یا WEBP تا حجم ۴.۵ مگابایت مجاز است.');
+            return;
+        }
+        preview.src = URL.createObjectURL(file);
+        preview.style.display = 'block';
+    }
+
+    async function uploadAvatarFile(path, file, chatId) {
+        const form = new FormData();
+        form.append('file', file, file.name || 'avatar.jpg');
+        if (chatId) form.append('chat_id', chatId);
+        const response = await fetch(API_BASE + path, {
+            method: 'POST',
+            headers: authToken ? { Authorization: 'Bearer ' + authToken } : {},
+            body: form
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error([data.error, data.detail, 'HTTP ' + response.status].filter(Boolean).join(' — '));
+        return data;
     }
 
     // ================== ساخت گروه و کانال ==================
@@ -828,7 +876,7 @@
         if (button) button.disabled = true;
         try {
             const avatar = type === 'group' ? '👥' : '📢';
-            const result = await apiRequest('/chats', 'POST', { name, type, avatar_url: avatar, bio: '' });
+            const result = await apiRequest('/chats', 'POST', { name, type, bio: '' });
             const created = result.chat || result.data?.chat || result.data || result;
             if (!created || result.error) throw new Error(result.error || 'سرور گفتگو را ایجاد نکرد.');
             closeModal('createGroupModal');
@@ -836,8 +884,13 @@
             await loadChats();
             const chatId = created.id || created.chat_id;
             if (chatId) {
+                const groupFile = document.getElementById('groupAvatarFile')?.files?.[0];
+                if (groupFile) {
+                    const uploaded = await uploadAvatarFile('/chats/' + encodeURIComponent(chatId) + '/avatar', groupFile, chatId);
+                    created.avatar_url = uploaded.avatar_url;
+                }
                 const found = chatCache.find(c => c.id === chatId) || created;
-                await openChat(chatId, found.name || name, found.avatar || found.avatar_url || avatar);
+                await openChat(chatId, found.name || name, found.avatar_url || found.avatar || avatar);
             } else {
                 alert(type === 'group' ? 'گروه ساخته شد.' : 'کانال ساخته شد.');
             }
@@ -944,16 +997,19 @@
         if (!requireLogin()) return;
         try {
             const result = await apiRequest('/chats/' + encodeURIComponent(chat.id) + '/join', 'POST', {});
-            await loadChats();
             if (result.status === 'pending' || result.pending === true) {
+                await loadChats();
                 alert('درخواست عضویت برای مدیران ارسال شد.');
-            } else {
-                alert('عضویت ثبت شد.');
-                const updated = chatCache.find(c => c.id === chat.id) || chat;
-                if (updated.is_member === true || updated.is_member === 1 || updated.owner_id === myProfile.id) {
-                    await openChat(updated.id, updated.name, updated.avatar || updated.avatar_url);
-                }
+                return;
             }
+            await loadChats();
+            const updated = chatCache.find(c => c.id === chat.id) || { ...chat, ...(result.chat || {}) };
+            if (result.joined === true || updated.is_member === true || updated.is_member === 1 || updated.member_role || updated.owner_id === myProfile.id) {
+                await openChat(updated.id, updated.name || chat.name, updated.avatar_url || updated.avatar || chat.avatar_url || chat.avatar);
+            } else {
+                throw new Error('عضویت از سرور تأیید نشد؛ فهرست عضویت‌ها را بررسی کنید.');
+            }
+            alert('عضویت ثبت شد و گروه باز شد.');
         } catch(e) {
             alert('عضویت ناموفق بود: ' + e.message);
         }
@@ -1243,13 +1299,14 @@
         const reason = prompt("دلیل گزارش این پیام را بنویسید:");
         if (!reason || reason.trim().length < 3) return;
         try {
-            await apiRequest("/reports", "POST", {
-                target_user_id: msg.sender_id || msg.user_id || null,
-                chat_id: msg.chat_id || currentChatId || null,
-                message_id: msg.id,
+            const result = await apiRequest("/reports", "POST", {
+                target_user_id: String(msg.sender_id || msg.user_id || ""),
+                chat_id: String(msg.chat_id || currentChatId || ""),
+                message_id: String(msg.id || ""),
                 reason: reason.trim().slice(0, 500)
             });
-            alert("گزارش با موفقیت در پایگاه داده ثبت شد.");
+            if (result.status !== "ok" || !result.report_id) throw new Error("سرور شناسه ثبت گزارش را برنگرداند.");
+            alert("گزارش ثبت شد. کد پیگیری: " + result.report_id);
         } catch (error) {
             alert("ثبت گزارش ناموفق بود: " + error.message);
         }
