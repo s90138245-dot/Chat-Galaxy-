@@ -429,6 +429,90 @@ export default async ({ req, res, log, error }) => {
       return respond({ status: "ok" });
     }
 
+    if (path === "/media" && method === "POST") {
+      const user = await getUser(req);
+      if (!user) return respond({ error: "ابتدا وارد حساب شوید." }, 401);
+      if (!req.raw || typeof req.raw.formData !== "function") return respond({ error: "دریافت فایل در این نسخه از Runtime پشتیبانی نمی‌شود." }, 501);
+      const form = await req.raw.formData();
+      const chatId = String(form.get("chat_id") || "");
+      const kind = String(form.get("kind") || "file");
+      const file = form.get("file");
+      if (!chatId || !file || typeof file.arrayBuffer !== "function") return respond({ error: "فایل یا شناسه گفتگو ارسال نشده است." }, 400);
+      if (file.size < 1 || file.size > 4.5 * 1024 * 1024) return respond({ error: "حجم فایل باید کمتر از ۴.۵ مگابایت باشد." }, 413);
+      const chat = await getChat(chatId);
+      if (!chat) return respond({ error: "گفتگو پیدا نشد." }, 404);
+      const member = await membership(chatId, user.id);
+      if (chat.type === "private" && !member) return respond({ error: "عضو این گفتگو نیستید." }, 403);
+      if (chat.type === "channel" && !(await canManageChat(chatId, user))) return respond({ error: "فقط مدیران کانال می‌توانند فایل ارسال کنند." }, 403);
+      const mime = String(file.type || "application/octet-stream").toLowerCase();
+      const allowed = /^(image\/(jpeg|png|gif|webp)|audio\/(webm|ogg|mpeg|mp4|wav|x-wav)|application\/pdf|text\/plain|application\/(zip|vnd\.openxmlformats-officedocument\.[a-z0-9.-]+|msword|vnd\.ms-excel|vnd\.ms-powerpoint))$/;
+      if (!allowed.test(mime)) return respond({ error: "این نوع فایل پشتیبانی نمی‌شود." }, 415);
+      if (!["image", "audio", "file"].includes(kind)) return respond({ error: "نوع رسانه معتبر نیست." }, 400);
+      if (kind === "image" && !mime.startsWith("image/")) return respond({ error: "فایل انتخاب‌شده تصویر نیست." }, 400);
+      if (kind === "audio" && !mime.startsWith("audio/")) return respond({ error: "فایل انتخاب‌شده صوتی نیست." }, 400);
+      const bucketId = "6b22c3e300204dd1e2d0";
+      const fileId = randomId(16);
+      const uploadForm = new FormData();
+      uploadForm.append("fileId", fileId);
+      uploadForm.append("file", new Blob([await file.arrayBuffer()], { type: mime }), String(file.name || "upload").replace(/[\\/\r\n]/g, "_").slice(0, 120));
+      const key = process.env.APPWRITE_API_KEY;
+      if (!key) return respond({ error: "کلید دسترسی سرور تنظیم نشده است." }, 500);
+      const uploaded = await fetch(APPWRITE_ENDPOINT + "/storage/buckets/" + encodeURIComponent(bucketId) + "/files", {
+        method: "POST",
+        headers: { "X-Appwrite-Project": APPWRITE_PROJECT_ID, "X-Appwrite-Key": key, "Accept": "application/json" },
+        body: uploadForm
+      });
+      const uploadText = await uploaded.text();
+      let uploadData = {};
+      try { uploadData = uploadText ? JSON.parse(uploadText) : {}; } catch (_) {}
+      if (!uploaded.ok) {
+        const err = new Error(uploadData.message || "بارگذاری در فضای ذخیره‌سازی ناموفق بود.");
+        err.status = uploaded.status; throw err;
+      }
+      const mediaData = {
+        galaxy_media: 1, kind: kind, bucket_id: bucketId, file_id: fileId,
+        name: String(file.name || "فایل").slice(0, 120), mime_type: mime, size: file.size
+      };
+      const row = await createRow("messages", {
+        chat_id: chatId, sender_id: user.id, content: JSON.stringify(mediaData),
+        reply_to: "", edited: false, is_deleted: false
+      }, randomId(16));
+      return respond({ status: "ok", message: await getMessageWithSender(row) }, 201);
+    }
+
+    const mediaMatch = path.match(/^\/media\/([^/]+)$/);
+    if (mediaMatch && method === "GET") {
+      const user = await getUser(req);
+      if (!user) return respond({ error: "ابتدا وارد حساب شوید." }, 401);
+      const fileId = decodeURIComponent(mediaMatch[1]);
+      const chatId = String(url.searchParams.get("chat_id") || "");
+      const chat = chatId ? await getChat(chatId) : null;
+      if (!chat) return respond({ error: "گفتگو پیدا نشد." }, 404);
+      if (chat.type === "private" && !(await membership(chatId, user.id))) return respond({ error: "اجازه مشاهده این گفتگو را ندارید." }, 403);
+      const rows = await listRows("messages", [queryEqual("chat_id", chatId), queryLimit(200)]);
+      let media = null;
+      for (const row of rows) {
+        if (row.is_deleted) continue;
+        try {
+          const parsed = JSON.parse(row.content || "");
+          if (parsed && parsed.galaxy_media === 1 && parsed.file_id === fileId) { media = parsed; break; }
+        } catch (_) {}
+      }
+      if (!media) return respond({ error: "فایل در این گفتگو پیدا نشد." }, 404);
+      const key = process.env.APPWRITE_API_KEY;
+      const fileResponse = await fetch(APPWRITE_ENDPOINT + "/storage/buckets/" + encodeURIComponent(media.bucket_id) + "/files/" + encodeURIComponent(fileId) + "/view", {
+        headers: { "X-Appwrite-Project": APPWRITE_PROJECT_ID, "X-Appwrite-Key": key }
+      });
+      if (!fileResponse.ok) return respond({ error: "دریافت فایل از فضای ذخیره‌سازی ناموفق بود." }, fileResponse.status);
+      const bytes = await fileResponse.arrayBuffer();
+      const contentType = media.mime_type || "application/octet-stream";
+      return new Response(bytes, { status: 200, headers: {
+        ...headers, "Content-Type": contentType, "Content-Length": String(bytes.byteLength),
+        "Content-Disposition": "inline", "Cache-Control": "private, no-store",
+        "X-Content-Type-Options": "nosniff"
+      }});
+    }
+
     if (path === "/messages" && method === "GET") {
       const chatId = url.searchParams.get("chat_id");
       if (!chatId) return respond({ error: "شناسه گفتگو ارسال نشده است." }, 400);
