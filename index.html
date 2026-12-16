@@ -86,11 +86,13 @@
     }
     .tool-btn { width: 28px; height: 28px; border-radius: 50%; background: rgba(0,0,0,0.4); color: white; display: flex; align-items: center; justify-content: center; cursor: pointer; font-size: 12px; border: 1px solid rgba(255,255,255,0.2); backdrop-filter: blur(5px); }
 
-    .chat-footer { padding: 12px 15px; background: var(--theme-nav); border-top: 1px solid var(--theme-border); display: flex; align-items: center; gap: 10px; transition: 0.3s; }
-    .input-box { flex: 1; background: rgba(0,0,0,0.2); border-radius: 24px; display: flex; align-items: center; padding: 0 18px; border: 1px solid var(--theme-border); }
+    .chat-footer { padding: 8px 10px; background: var(--theme-nav); border-top: 1px solid var(--theme-border); display: flex; align-items: center; gap: 7px; transition: 0.3s; width: 100%; }
+    .chat-footer > .icon-btn { width: 38px; height: 38px; min-width: 38px; flex: 0 0 38px; font-size: 16px; }
+    .input-box { flex: 1 1 auto; min-width: 0; width: 0; background: rgba(0,0,0,0.2); border-radius: 24px; display: flex; align-items: center; padding: 0 12px; border: 1px solid var(--theme-border); }
     body.light-theme .input-box { background: #fff; }
-    .input-box input { flex: 1; background: transparent; border: none; color: var(--theme-text); padding: 14px 0; outline: none; font-family: inherit; }
-    .send-btn { width: 46px; height: 46px; border-radius: 50%; background: linear-gradient(135deg, var(--theme-primary), var(--theme-secondary)); color: white; border: none; cursor: pointer; transition: 0.2s; }
+    .input-box input { flex: 1; min-width: 0; width: 100%; background: transparent; border: none; color: var(--theme-text); padding: 11px 0; outline: none; font-family: inherit; }
+    .send-btn { width: 42px; height: 42px; min-width: 42px; flex: 0 0 42px; border-radius: 50%; background: linear-gradient(135deg, var(--theme-primary), var(--theme-secondary)); color: white; border: none; cursor: pointer; transition: 0.2s; }
+    @media (max-width: 360px) { .chat-footer { gap: 5px; padding: 7px; } .chat-footer > .icon-btn { width: 34px; min-width: 34px; flex-basis: 34px; height: 36px; } .send-btn { width: 38px; min-width: 38px; flex-basis: 38px; height: 38px; } .input-box { padding: 0 9px; } }
     .send-btn:hover { transform: scale(1.05); }
 
     .modal-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.8); backdrop-filter: blur(5px); z-index: 100; align-items: center; justify-content: center; padding: 20px; }
@@ -125,7 +127,7 @@
 
 
 <!-- ورود و ثبت‌نام -->
-<div id="authModal" class="modal-overlay" style="display:none; z-index:600;">
+<div id="authModal" class="modal-overlay" style="display:flex; z-index:600;">
   <div class="modal-content">
     <div class="text-4xl text-center mb-3">🌌</div>
     <h2 class="text-xl font-bold text-center mb-2">ورود به کهکشان چت</h2>
@@ -293,7 +295,6 @@
                 <i class="fas fa-paper-plane"></i>
             </a>
             <button id="wheelOpenBtn" onclick="openModal('wheelModal')" class="icon-btn text-yellow-400" title="گردونه جایزه" aria-label="گردونه جایزه"><i class="fas fa-dharmachakra"></i></button>
-            <button id="optionalSignupBtn" onclick="openAuthModal()" class="icon-btn text-emerald-400" title="ورود / ثبت‌نام" aria-label="ورود یا ثبت‌نام"><i class="fas fa-right-to-bracket"></i></button>
             <button onclick="toggleTheme()" class="icon-btn text-yellow-400"><i class="fas fa-moon" id="themeIcon"></i></button>
             <button onclick="openModal('profileModal')" class="icon-btn"><i class="fas fa-cog"></i></button>
         </div>
@@ -913,17 +914,36 @@
     let viewedProfileUser = null;
     async function openUserProfile(userId) {
         if (!userId || !requireLogin()) return;
+        const status = document.getElementById('publicProfileStatus');
+        const messageButton = document.getElementById('publicProfileMessageBtn');
         try {
-            const result = await apiRequest('/users/' + encodeURIComponent(userId));
-            const user = result.user;
-            if (!user) throw new Error('پروفایل پیدا نشد.');
+            let user;
+            let limitedProfile = false;
+            try {
+                const result = await apiRequest('/users/' + encodeURIComponent(userId));
+                user = result.user;
+                if (!user) throw new Error('پروفایل پیدا نشد.');
+            } catch (profileError) {
+                const cachedMessage = messages.find(item => String(item.sender_id || item.user_id || '') === String(userId));
+                const cachedPeerChat = chatCache.find(item => item.peer && String(item.peer.id) === String(userId));
+                const cached = cachedMessage || (cachedPeerChat && cachedPeerChat.peer);
+                if (!cached) throw profileError;
+                user = {
+                    id: String(userId),
+                    display_name: cached.sender_name || cached.name || cached.display_name || cached.username || 'کاربر',
+                    username: cached.sender_username || cached.username || '',
+                    avatar_url: cached.sender_avatar || cached.avatar || cached.avatar_url || '👽',
+                    bio: ''
+                };
+                limitedProfile = true;
+            }
             viewedProfileUser = user;
             setAvatarContent(document.getElementById('publicProfileAvatar'), user.avatar_url || '👽');
             document.getElementById('publicProfileName').textContent = user.display_name || user.username || 'کاربر';
-            document.getElementById('publicProfileUsername').textContent = '@' + (user.username || '');
-            document.getElementById('publicProfileBio').textContent = user.bio || 'این کاربر هنوز بیویی ننوشته است.';
-            document.getElementById('publicProfileStatus').textContent = '';
-            document.getElementById('publicProfileMessageBtn').style.display = user.id === myProfile.id ? 'none' : 'block';
+            document.getElementById('publicProfileUsername').textContent = user.username ? (String(user.username).startsWith('@') ? user.username : '@' + user.username) : '';
+            document.getElementById('publicProfileBio').textContent = user.bio || (limitedProfile ? 'اطلاعات کامل این پروفایل در دسترس نیست.' : 'این کاربر هنوز بیویی ننوشته است.');
+            status.textContent = limitedProfile ? 'نمایش اطلاعات ذخیره‌شده در پیام؛ دریافت پروفایل از سرور ممکن نشد.' : '';
+            messageButton.style.display = user.id === myProfile.id || limitedProfile ? 'none' : 'block';
             openModal('publicProfileModal');
         } catch (error) {
             alert('دریافت پروفایل ناموفق بود: ' + error.message);
@@ -1535,19 +1555,23 @@
 
     // ================== گزارش پیام و پنل مالک ==================
     async function reportSelectedMessage() {
-        const msg = messages.find(m => m.id === selectedMsgId);
+        const msg = messages.find(m => String(m.id || m.$id || '') === String(selectedMsgId || ''));
         closeMsgMenu();
-        if (!msg) return;
+        if (!msg) return alert('پیام انتخاب‌شده پیدا نشد؛ فهرست پیام‌ها را تازه‌سازی کن.');
         const reason = prompt("دلیل گزارش این پیام را بنویسید:");
-        if (!reason || reason.trim().length < 3) return;
+        if (reason === null) return;
+        if (reason.trim().length < 3) return alert('دلیل گزارش باید حداقل ۳ نویسه باشد.');
+        const messageId = String(msg.$id || msg.id || '');
+        const chatId = String(msg.chat_id || currentChatId || '');
+        if (!messageId || !chatId) return alert('شناسه پیام یا گفتگو موجود نیست؛ گزارش ارسال نشد.');
         try {
             const result = await apiRequest("/reports", "POST", {
                 target_user_id: String(msg.sender_id || msg.user_id || ""),
-                chat_id: String(msg.chat_id || currentChatId || ""),
-                message_id: String(msg.id || ""),
+                chat_id: chatId,
+                message_id: messageId,
                 reason: reason.trim().slice(0, 500)
             });
-            if (result.status !== "ok" || !result.report_id) throw new Error("سرور شناسه ثبت گزارش را برنگرداند.");
+            if (result.status !== "ok" || !result.report_id) throw new Error(result.error || "سرور شناسه ثبت گزارش را برنگرداند.");
             alert("گزارش ثبت شد. کد پیگیری: " + result.report_id);
         } catch (error) {
             alert("ثبت گزارش ناموفق بود: " + error.message);
