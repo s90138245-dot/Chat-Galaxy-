@@ -212,21 +212,15 @@ async function getMessageWithSender(row) {
 }
 
 export default async ({ req, res, log, error }) => {
-  const requestHeaders = req.headers || {};
-  const rawOrigin = requestHeaders.origin || requestHeaders.Origin ||
-    (typeof requestHeaders.get === "function" ? requestHeaders.get("origin") : "") || "";
-  const originValue = String(rawOrigin);
-  const origin = originValue.endsWith("/") ? originValue.slice(0, -1) : originValue;
-  const originAllowed = origin === ALLOWED_ORIGIN;
+  // This API uses Bearer tokens rather than browser cookies, so wildcard CORS is
+  // appropriate and avoids origin-header normalization differences in Appwrite.
   const headers = {
-    ...(originAllowed ? { "Access-Control-Allow-Origin": ALLOWED_ORIGIN } : {}),
+    "Access-Control-Allow-Origin": "*",
     "Access-Control-Allow-Methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Requested-With",
-    "Access-Control-Max-Age": "86400",
-    "Vary": "Origin"
+    "Access-Control-Allow-Headers": "Accept, Content-Type, Authorization, X-Requested-With",
+    "Access-Control-Max-Age": "86400"
   };
   if (req.method === "OPTIONS") {
-    if (!originAllowed) return res.empty(403, headers);
     return res.empty(204, headers);
   }
 
