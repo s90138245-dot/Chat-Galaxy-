@@ -697,6 +697,7 @@
         try {
             const me = await apiRequest('/auth/me');
             serverRole = me?.user?.role === 'owner' ? 'owner' : 'user';
+            localStorage.setItem('user_role', serverRole);
             if (panelBtn) panelBtn.style.display = serverRole === 'owner' ? 'flex' : 'none';
             if (serverRole !== 'owner' && claimBtn) {
                 try {
