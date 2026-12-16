@@ -1,7 +1,7 @@
 const APPWRITE_ENDPOINT = "https://fra.cloud.appwrite.io/v1";
 const APPWRITE_PROJECT_ID = "6b2222c500253d304963";
 const APPWRITE_DATABASE_ID = "6b2226f00014b1458908";
-const REQUIRED_TABLES = ["profiles", "chats", "messages", "memberships", "reports"];
+const REQUIRED_TABLES = ["profiles", "chats", "messages", "memberships", "reports", "sessions", "pins"];
 
 export default async ({ req, res, log, error }) => {
   const headers = {
