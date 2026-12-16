@@ -227,7 +227,8 @@ async function getMessageWithSender(row) {
   const senderId = String(row?.sender_id || "");
   let guestName = "مهمان";
   if (senderId.startsWith("guest_")) {
-    const suffix = senderId.slice(senderId.indexOf("_", 6) + 1);
+    const separator = senderId.indexOf("_", 6);
+    const suffix = separator >= 0 ? senderId.slice(separator + 1) : "";
     if (suffix) {
       try { guestName = decodeURIComponent(suffix).slice(0, 30) || "مهمان"; } catch (_) {}
     }
@@ -737,7 +738,8 @@ export default async ({ req, res, log, error }) => {
       const isGuest = !user && /^guest_[a-f0-9]{24,64}(?:_[A-Za-z0-9%_-]{1,120})?$/.test(guestId);
       let guestName = "مهمان";
       if (isGuest) {
-        const suffix = guestId.slice(guestId.indexOf("_", 6) + 1);
+        const separator = guestId.indexOf("_", 6);
+        const suffix = separator >= 0 ? guestId.slice(separator + 1) : "";
         if (suffix) {
           try { guestName = decodeURIComponent(suffix).trim().slice(0, 30) || "مهمان"; } catch (_) {}
         }
