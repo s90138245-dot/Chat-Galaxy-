@@ -76,6 +76,9 @@
     
     #chat-view { display: none; flex-direction: column; height: 100%; position: absolute; top: 0; left: 0; width: 100%; z-index: 30; background: var(--theme-bg2); }
     .chat-messages { flex: 1; overflow-y: auto; padding: 20px 15px; display: flex; flex-direction: column; gap: 20px; }
+    #chat-view { min-height: 0; min-width: 0; overflow: hidden; }
+    #chat-view > .header, #chat-view > .chat-footer { flex-shrink: 0; }
+    .chat-messages { min-height: 0; min-width: 0; overscroll-behavior-y: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y; }
 
     .msg-container { display: flex; align-items: flex-end; gap: 8px; width: 100%; position: relative; }
     .msg-container.mine { flex-direction: row-reverse; }
@@ -1410,7 +1413,11 @@
     }
 
     function renderMessages() {
-        const box = document.getElementById('chatMessagesBox'); box.innerHTML = '';
+        const box = document.getElementById('chatMessagesBox');
+        const previousScrollTop = box.scrollTop;
+        const previousScrollHeight = box.scrollHeight;
+        const wasNearBottom = previousScrollHeight === 0 || (previousScrollHeight - box.clientHeight - previousScrollTop) < 120;
+        box.innerHTML = '';
         messages.forEach(msg => {
             const mine = msg.sender_id === myProfile.id || msg.user_id === myProfile.id;
             const uid = String(msg.sender_id || msg.user_id || '');
@@ -1469,7 +1476,10 @@
             container.addEventListener('touchend', e => { const dx = e.changedTouches[0].clientX - startX; if (Math.abs(dx) > 65) { selectedMsgId = msg.id; replyToMsg(); } }, {passive:true});
             box.appendChild(container);
         });
-        box.scrollTop = box.scrollHeight;
+        // Keep the reader's position during background refreshes. Only follow new
+        // messages automatically when the reader was already near the bottom.
+        if (wasNearBottom) box.scrollTop = box.scrollHeight;
+        else box.scrollTop = Math.min(previousScrollTop, Math.max(0, box.scrollHeight - box.clientHeight));
     }
 
     function openMsgMenu(msgId, isMine, trigger) {
