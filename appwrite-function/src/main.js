@@ -340,11 +340,13 @@ export default async ({ req, res, log, error }) => {
       if (await findOne("profiles", "username", username)) return respond({ error: "این نام کاربری قبلاً ثبت شده است." }, 409);
       const id = randomId(16);
       const password_hash = await hashPassword(password);
-      await createRow("profiles", {
+      const createdProfile = await createRow("profiles", {
         username: username, display_name: username, bio: "", avatar_url: "👽",
         role: "user", ban_reason: "", is_banned: false, password_hash: password_hash
       }, id);
-      const user = publicUser(await getRow("profiles", id));
+      // The create-row response already contains the new profile; avoid an extra
+      // Appwrite round trip during signup.
+      const user = publicUser(createdProfile);
       return respond({ status: "ok", token: await createSession(user), user: user }, 201);
     }
 
