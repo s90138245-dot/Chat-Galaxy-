@@ -352,7 +352,10 @@
         </div>
 
         <input id="mediaFileInput" type="file" accept="image/*,audio/*,application/pdf,text/plain,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.zip" hidden onchange="uploadSelectedMedia(event)">
-        <div class="chat-footer">
+        <div id="channelReadOnlyNotice" style="display:none;text-align:center;padding:13px 12px;color:#a5b4fc;background:var(--theme-nav);border-top:1px solid var(--theme-border);font-size:13px;">
+            <i class="fas fa-lock"></i> فقط مالک و مدیران این کانال می‌توانند پیام ارسال کنند.
+        </div>
+        <div id="chatComposer" class="chat-footer">
             <button class="icon-btn text-xl" title="ارسال عکس یا فایل" onclick="document.getElementById('mediaFileInput').click()"><i class="fas fa-paperclip"></i></button>
             <button id="voiceNoteBtn" class="icon-btn text-red-400" title="ضبط پیام صوتی" onclick="toggleVoiceRecording()"><i class="fas fa-microphone"></i></button>
             <div class="input-box">
@@ -626,6 +629,31 @@
             chat.member_role === 'owner' || chat.member_role === 'admin' ||
             (Array.isArray(chat.admin_ids) && chat.admin_ids.includes(myProfile.id))
         ));
+    }
+    function normalizedChatType(chat) {
+        return String(chat && chat.type || '').trim().toLowerCase();
+    }
+    function isChannelChat(chat) {
+        return normalizedChatType(chat) === 'channel';
+    }
+    function canPostToCurrentChat() {
+        const type = normalizedChatType(currentChat);
+        if (type === 'channel') return isChatManager(currentChat);
+        return type === 'group' || type === 'private';
+    }
+    function updateChatComposer() {
+        const canPost = canPostToCurrentChat();
+        const composer = document.getElementById('chatComposer');
+        const notice = document.getElementById('channelReadOnlyNotice');
+        const mediaInput = document.getElementById('mediaFileInput');
+        if (composer) composer.style.display = canPost ? 'flex' : 'none';
+        if (notice) notice.style.display = canPost ? 'none' : 'block';
+        if (mediaInput) mediaInput.disabled = !canPost;
+        if (notice && normalizedChatType(currentChat) !== 'channel') {
+            notice.textContent = 'اطلاعات گفتگو دریافت نشد؛ برای جلوگیری از ارسال ناخواسته، ارسال پیام غیرفعال است.';
+        } else if (notice) {
+            notice.innerHTML = '<i class="fas fa-lock"></i> فقط مالک و مدیران این کانال می‌توانند پیام ارسال کنند.';
+        }
     }
     async function apiRequest(path, method = "GET", body = null, timeoutMs = 30000) {
         const headers = { "Accept": "application/json" };
@@ -1246,6 +1274,11 @@
     // ================== ارسال و دریافت پیام ==================
     async function sendMessage() {
         if (!requireLogin()) return;
+        if (!canPostToCurrentChat()) {
+            updateChatComposer();
+            alert('فقط مالک و مدیران کانال می‌توانند پیام ارسال کنند.');
+            return;
+        }
         const input = document.getElementById('chatInput');
         const content = input.value.trim();
         if (!content || !currentChatId) return;
@@ -1265,6 +1298,11 @@
     }
     async function uploadMediaFile(file, kind) {
         if (!requireLogin() || !currentChatId || !file) return;
+        if (!canPostToCurrentChat()) {
+            updateChatComposer();
+            alert('فقط مالک و مدیران کانال می‌توانند فایل ارسال کنند.');
+            return;
+        }
         if (file.size > 4.5 * 1024 * 1024) {
             alert('حجم هر فایل باید کمتر از ۴.۵ مگابایت باشد.');
             return;
@@ -1297,6 +1335,11 @@
     let activeRecordStream = null;
     let activeRecordChunks = [];
     async function toggleVoiceRecording() {
+        if (!canPostToCurrentChat()) {
+            updateChatComposer();
+            alert('ضبط و ارسال صدا در این کانال فقط برای مالک و مدیران فعال است.');
+            return;
+        }
         const button = document.getElementById('voiceNoteBtn');
         if (activeRecorder && activeRecorder.state === 'recording') {
             activeRecorder.stop();
@@ -1557,9 +1600,22 @@
     async function openChat(id, name, emoji) {
         if (!id) return;
         currentChatId = id;
-        currentChat = chatCache.find(c => c.id === id) || { id, name, type: 'group', avatar: emoji };
+        currentChat = chatCache.find(c => String(c.id) === String(id)) || null;
+        if (!currentChat) {
+            try {
+                const latest = await apiRequest('/chats');
+                const chats = Array.isArray(latest.chats) ? latest.chats : [];
+                chatCache = chats;
+                currentChat = chats.find(c => String(c.id) === String(id)) || null;
+            } catch (_) {}
+        }
+        // Unknown chat metadata must never be treated as a writable group.
+        if (!currentChat) {
+            currentChat = { id, name, type: 'unknown', avatar: emoji, member_role: null };
+        }
         document.getElementById('activeChatName').textContent = name || currentChat.name || 'گفتگو';
         setAvatarContent(document.getElementById('activeChatAvatar'), emoji || currentChat.avatar_url || currentChat.avatar || '👥');
+        updateChatComposer();
         const editButton = document.getElementById('editCurrentChatBtn');
         if (editButton) editButton.style.display = isChatManager(currentChat) && currentChat.type !== 'private' ? 'flex' : 'none';
         document.getElementById('chat-view').style.display = 'flex';
@@ -1578,6 +1634,7 @@
         }
         currentChatId = '';
         currentChat = null;
+        updateChatComposer();
         messages = [];
         cancelReply();
         document.getElementById('chat-view').style.display = 'none';
