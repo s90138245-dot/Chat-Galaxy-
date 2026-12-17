@@ -74,8 +74,8 @@
     .chat-item:hover { transform: translateY(-2px); border-color: var(--theme-primary); box-shadow: 0 4px 15px rgba(0,0,0,0.1); }
     .chat-avatar { width: 55px; height: 55px; border-radius: 50%; background: linear-gradient(135deg, var(--theme-primary), var(--theme-secondary)); display: flex; align-items: center; justify-content: center; font-size: 26px; margin-left: 14px; border: 2px solid rgba(255,255,255,0.2); overflow: hidden; flex-shrink: 0;}
     
-    #chat-view { display: none; flex-direction: column; height: 100%; position: absolute; top: 0; left: 0; width: 100%; z-index: 30; background: var(--theme-bg2); }
-    .chat-messages { flex: 1; overflow-y: auto; padding: 20px 15px; display: flex; flex-direction: column; gap: 20px; }
+    #chat-view { display: none; flex-direction: column; height: auto; min-height: 0; position: absolute; top: 0; bottom: 0; left: 0; width: 100%; z-index: 30; background: var(--theme-bg2); overflow: hidden; }
+    .chat-messages { flex: 1 1 0%; height: 0; min-height: 0; overflow-x: hidden; overflow-y: scroll; padding: 20px 15px; display: flex; flex-direction: column; gap: 20px; }
     #chat-view { min-height: 0; min-width: 0; overflow: hidden; }
     #chat-view > .header, #chat-view > .chat-footer { flex-shrink: 0; }
     .chat-messages { min-height: 0; min-width: 0; overscroll-behavior-y: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y; }
@@ -1393,8 +1393,13 @@
         try {
             const result = await apiRequest('/messages?chat_id=' + encodeURIComponent(requestedChatId), 'GET', null, 20000);
             if (requestedChatId !== currentChatId) return;
-            messages = Array.isArray(result.messages) ? result.messages : [];
-            renderMessages();
+            const nextMessages = Array.isArray(result.messages) ? result.messages : [];
+            // Polling returns the same history frequently. Avoid rebuilding the DOM
+            // when nothing changed, otherwise mobile scroll momentum gets interrupted.
+            if (JSON.stringify(nextMessages) !== JSON.stringify(messages)) {
+                messages = nextMessages;
+                renderMessages();
+            }
         } catch (e) {
             if (!silent) alert('دریافت پیام‌ها ناموفق بود: ' + e.message);
         } finally {
