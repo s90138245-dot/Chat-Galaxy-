@@ -49,6 +49,20 @@
     .app-container { width: 100%; max-width: 600px; height: 100dvh; display: flex; flex-direction: column; position: relative; z-index: 10; }
 
     .header { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; background: var(--theme-header); backdrop-filter: blur(20px); border-bottom: 1px solid var(--theme-border); z-index: 20; height: 65px; transition: 0.3s; }
+    .header { flex: 0 0 65px; min-width: 0; gap: 8px; }
+    .header-brand { min-width: 0; flex: 1 1 auto; }
+    .header-brand #mainAvatar { flex: 0 0 40px; }
+    .header-brand h1 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .header-actions { flex: 0 0 auto; align-items: center; gap: 5px !important; }
+    .header-actions .icon-btn { width: 36px; height: 36px; flex: 0 0 36px; font-size: 15px; }
+    @media (max-width: 380px) {
+      .header { padding: 8px 9px; gap: 5px; }
+      .header-brand { gap: 6px !important; }
+      .header-brand #mainAvatar { width: 34px !important; height: 34px !important; flex-basis: 34px; }
+      .header-brand h1 { font-size: 14px; }
+      .header-actions { gap: 3px !important; }
+      .header-actions .icon-btn { width: 32px; height: 32px; flex-basis: 32px; font-size: 14px; }
+    }
     .icon-btn { width: 42px; height: 42px; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: var(--theme-text-muted); cursor: pointer; transition: 0.2s; background: rgba(128,128,128,0.1); border: none; font-size: 18px; }
     .icon-btn:hover { background: var(--theme-primary); color: white; transform: scale(1.05); }
 
@@ -87,12 +101,16 @@
     .tool-btn { width: 28px; height: 28px; border-radius: 50%; background: rgba(0,0,0,0.4); color: white; display: flex; align-items: center; justify-content: center; cursor: pointer; font-size: 12px; border: 1px solid rgba(255,255,255,0.2); backdrop-filter: blur(5px); }
 
     .chat-footer { padding: 8px 10px; background: var(--theme-nav); border-top: 1px solid var(--theme-border); display: flex; align-items: center; gap: 7px; transition: 0.3s; width: 100%; }
+    .chat-footer { flex: 0 0 auto; min-width: 0; padding: 9px 12px calc(9px + env(safe-area-inset-bottom)); gap: 9px; }
+    .chat-footer > .icon-btn { width: 40px; height: 40px; min-width: 40px; flex: 0 0 40px; }
+    .chat-footer .input-box { min-height: 48px; }
+    .chat-footer .send-btn { width: 42px; height: 42px; min-width: 42px; flex: 0 0 42px; }
     .chat-footer > .icon-btn { width: 38px; height: 38px; min-width: 38px; flex: 0 0 38px; font-size: 16px; }
     .input-box { flex: 1 1 auto; min-width: 0; width: 0; background: rgba(0,0,0,0.2); border-radius: 24px; display: flex; align-items: center; padding: 0 12px; border: 1px solid var(--theme-border); }
     body.light-theme .input-box { background: #fff; }
     .input-box input { flex: 1; min-width: 0; width: 100%; background: transparent; border: none; color: var(--theme-text); padding: 11px 0; outline: none; font-family: inherit; }
     .send-btn { width: 42px; height: 42px; min-width: 42px; flex: 0 0 42px; border-radius: 50%; background: linear-gradient(135deg, var(--theme-primary), var(--theme-secondary)); color: white; border: none; cursor: pointer; transition: 0.2s; }
-    @media (max-width: 360px) { .chat-footer { gap: 5px; padding: 7px; } .chat-footer > .icon-btn { width: 34px; min-width: 34px; flex-basis: 34px; height: 36px; } .send-btn { width: 38px; min-width: 38px; flex-basis: 38px; height: 38px; } .input-box { padding: 0 9px; } }
+    @media (max-width: 380px) { .chat-footer { gap: 6px; padding: 8px 8px calc(8px + env(safe-area-inset-bottom)); } .chat-footer > .icon-btn { width: 36px; min-width: 36px; flex-basis: 36px; height: 38px; } .chat-footer .send-btn { width: 40px; min-width: 40px; flex-basis: 40px; height: 40px; } .chat-footer .input-box { min-height: 44px; padding: 0 9px; } .chat-footer .input-box input { padding: 9px 0; } }
     .send-btn:hover { transform: scale(1.05); }
 
     .modal-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.8); backdrop-filter: blur(5px); z-index: 100; align-items: center; justify-content: center; padding: 20px; }
@@ -283,18 +301,17 @@
 <!-- اپلیکیشن -->
 <div class="app-container">
     <header class="header" id="mainHeader">
-        <div class="flex items-center gap-3">
+        <div class="header-brand flex items-center gap-2">
             <div id="mainAvatar" onclick="openModal('profileModal')" class="w-10 h-10 rounded-full bg-gradient-to-tr from-indigo-500 to-purple-500 flex items-center justify-center text-2xl cursor-pointer overflow-hidden border-2 border-indigo-400">
                 👽
             </div>
             <h1 class="font-bold text-lg">کهکشان چت</h1>
         </div>
-        <div class="flex gap-2">
+        <div class="header-actions flex gap-2">
             <button id="ownerPanelBtn" onclick="openOwnerPanel()" class="icon-btn text-amber-400" style="display:none" title="پنل مالک"><i class="fas fa-shield-alt"></i></button>
             <a href="https://rubika.ir/aihoshyar" target="_blank" class="icon-btn text-blue-500" title="کانال روبیکا">
                 <i class="fas fa-paper-plane"></i>
             </a>
-            <button id="wheelOpenBtn" onclick="openModal('wheelModal')" class="icon-btn text-yellow-400" title="گردونه جایزه" aria-label="گردونه جایزه"><i class="fas fa-dharmachakra"></i></button>
             <button onclick="toggleTheme()" class="icon-btn text-yellow-400"><i class="fas fa-moon" id="themeIcon"></i></button>
             <button onclick="openModal('profileModal')" class="icon-btn"><i class="fas fa-cog"></i></button>
         </div>
@@ -634,7 +651,7 @@
             return data;
         } catch (error) {
             if (error && error.name === "AbortError") {
-                throw new Error(`سرور در ${Math.round(timeoutMs / 1000)} ثانیه پاسخ نداد. وضعیت Worker و گزارش‌های D1 را بررسی کن.`);
+                throw new Error(`سرور در ${Math.round(timeoutMs / 1000)} ثانیه پاسخ نداد. وضعیت Appwrite Function و گزارش‌های اجرای آن را بررسی کن.`);
             }
             if (error instanceof TypeError) {
                 throw new Error("اتصال به سرور برقرار نشد؛ اینترنت، آدرس Worker و تنظیمات CORS را بررسی کن.");
@@ -688,7 +705,7 @@
         button.disabled = true;
         status.textContent = "در حال ارتباط با سرور...";
         try {
-            const result = await apiRequest(mode === "register" ? "/auth/register" : "/auth/login", "POST", { username, password });
+            const result = await apiRequest(mode === "register" ? "/auth/register" : "/auth/login", "POST", { username, password }, 60000);
             if (!result?.token || !result?.user?.id) throw new Error("پاسخ ورود از سرور کامل نیست.");
             const isSameAccount = localStorage.getItem("auth_user_id") === result.user.id;
             authToken = result.token;
