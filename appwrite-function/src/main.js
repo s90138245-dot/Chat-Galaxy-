@@ -1,3 +1,4 @@
+
 const APPWRITE_ENDPOINT = "https://fra.cloud.appwrite.io/v1";
 const APPWRITE_PROJECT_ID = "6b2222c500253d304963";
 const APPWRITE_DATABASE_ID = "6b2226f00014b1458908";
@@ -164,6 +165,12 @@ function publicUser(row) {
     created_at: row.$createdAt
   };
 }
+function normalizedChatType(chat) {
+  return String(chat && chat.type || "group").trim().toLowerCase();
+}
+function isChannelChat(chat) {
+  return normalizedChatType(chat) === "channel";
+}
 function publicChat(row, memberRole, memberCount) {
   if (!row) return null;
   return {
@@ -219,7 +226,7 @@ async function membership(chatId, userId) {
 async function canManageChat(chatId, user) {
   if (user && user.role === "owner") return true;
   const member = user ? await membership(chatId, user.id) : null;
-  return Boolean(member && ["owner", "admin"].includes(member.role));
+  return Boolean(member && ["owner", "admin"].includes(String(member.role || "").trim().toLowerCase()));
 }
 async function requireUser(req, res, headers) {
   const user = await getUser(req);
@@ -684,7 +691,7 @@ export default async ({ req, res, log, error }) => {
       if (!chat) return respond({ error: "گفتگو پیدا نشد." }, 404);
       const member = await membership(chatId, user.id);
       if (chat.type === "private" && !member) return respond({ error: "عضو این گفتگو نیستید." }, 403);
-      if (chat.type === "channel" && !(await canManageChat(chatId, user))) return respond({ error: "فقط مدیران کانال می‌توانند فایل ارسال کنند." }, 403);
+      if (isChannelChat(chat) && !(await canManageChat(chatId, user))) return respond({ error: "فقط مالک و مدیران کانال می‌توانند فایل ارسال کنند." }, 403);
       const mime = String(file.type || "application/octet-stream").toLowerCase();
       const allowed = /^(image\/(jpeg|png|gif|webp)|audio\/(webm|ogg|mpeg|mp4|wav|x-wav)|application\/pdf|text\/plain|application\/(zip|vnd\.openxmlformats-officedocument\.[a-z0-9.-]+|msword|vnd\.ms-excel|vnd\.ms-powerpoint))$/;
       if (!allowed.test(mime)) return respond({ error: "این نوع فایل پشتیبانی نمی‌شود." }, 415);
@@ -788,12 +795,16 @@ export default async ({ req, res, log, error }) => {
       if (isGuest && (chat.type === "private" || chat.type === "channel" || chat.is_private)) {
         return respond({ error: "مهمان فقط می‌تواند در گروه‌های عمومی پیام بفرستد." }, 403);
       }
+      // Enforce channel permissions before creating any membership or message.
+      // Normalize the stored type so casing/whitespace cannot bypass the rule.
+      if (isChannelChat(chat) && !(await canManageChat(chatId, user))) {
+        return respond({ error: "فقط مالک و مدیران کانال می‌توانند پیام ارسال کنند." }, 403);
+      }
       let member = await membership(chatId, user.id);
-      if (!member && chat.type === "private") return respond({ error: "عضو این گفتگو نیستید." }, 403);
+      if (!member && normalizedChatType(chat) === "private") return respond({ error: "عضو این گفتگو نیستید." }, 403);
       if (!member) {
         member = await createRow("memberships", { chat_id: chatId, user_id: user.id, role: "member", joined_at: nowIso() });
       }
-      if (chat.type === "channel" && !(await canManageChat(chatId, user))) return respond({ error: "فقط مدیران کانال می‌توانند پیام ارسال کنند." }, 403);
       let replyTo = body.reply_to ?? null;
       if (replyTo && typeof replyTo === "object") replyTo = replyTo.id || replyTo.message_id || null;
       const id = randomId(16);
