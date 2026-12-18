@@ -77,7 +77,7 @@ function drawMonster(x,y){
  ctx.strokeStyle='#401c36';ctx.lineWidth=3;ctx.beginPath();ctx.arc(0,-17,10,.12,Math.PI-.12);ctx.stroke();
  ctx.restore();
 }
-function drawTarget(){if(!hasTarget)return;let x=target.x-cam.x+W/2,y=target.y-cam.y+H/2;ctx.strokeStyle='#fff9';ctx.lineWidth=2;ctx.beginPath();ctx.arc(x,y,13+Math.sin(walk*.12)*3,0,Math.PI*2);ctx.stroke();ctx.beginPath();ctx.moveTo(x-20,y);ctx.lineTo(x+20,y);ctx.moveTo(x,y-20);ctx.lineTo(x,y+20);ctx.stroke()}
+function drawTarget(){if(!hasTarget)return;let x=target.x,y=target.y;ctx.strokeStyle='#fff9';ctx.lineWidth=2;ctx.beginPath();ctx.arc(x,y,13+Math.sin(walk*.12)*3,0,Math.PI*2);ctx.stroke();ctx.beginPath();ctx.moveTo(x-20,y);ctx.lineTo(x+20,y);ctx.moveTo(x,y-20);ctx.lineTo(x,y+20);ctx.stroke()}
 function frame(){
  requestAnimationFrame(frame);if(!W||!H)return;
  if(running&&!paused){
