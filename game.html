@@ -21,7 +21,6 @@ button{border:1px solid #ffffff40;background:#07131be8;color:white;border-radius
 <div id="overlay"><div class="dialog"><h1>HUGGY WORLD 3D</h1><p>هاگی واگی سه‌بعدی را از زاویه بالا ببین. روی زمین لمس کن و انگشتت را حرکت بده تا دنبالت بیاید.</p><button id="start">شروع بازی</button></div></div>
 <script type="module">
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
-import { GLTFLoader } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/loaders/GLTFLoader.js';
 (()=>{
 const canvas=document.querySelector('#game'),distanceEl=document.querySelector('#distance'),stateEl=document.querySelector('#state');
 const renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:false});renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.7));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;
@@ -64,35 +63,6 @@ const legR=new THREE.Group();legR.position.set(.38,1.35,0);huggy.add(legR);limb(
 // Fur-like short blue tufts on head and torso
 for(let i=0;i<85;i++){const y=.9+rand(i+55)*3.7;const radius=y>3.2?.82:.55;const a=rand(i+99)*Math.PI*2;const x=Math.cos(a)*radius,z=Math.sin(a)*radius*.72;const tuft=new THREE.Mesh(new THREE.ConeGeometry(.055,.22,5),blueLight);tuft.position.set(x,y,z);tuft.rotation.z=(rand(i+8)-.5)*.8;tuft.rotation.x=(rand(i+18)-.5)*.8;huggy.add(tuft)}
 huggy.position.set(0,0,0);
-// Load the user's actual Huggy model from the repository root.
-let modelMixer=null, actualModelLoaded=false;
-const modelLoader=new GLTFLoader();
-modelLoader.load('./huggy_wuggy.glb',gltf=>{
-  const model=gltf.scene;
-  model.updateMatrixWorld(true);
-  const bounds=new THREE.Box3().setFromObject(model);
-  const size=bounds.getSize(new THREE.Vector3());
-  const center=bounds.getCenter(new THREE.Vector3());
-  const maxDim=Math.max(size.x,size.y,size.z);
-  if(!Number.isFinite(maxDim)||maxDim<=0) throw new Error('مدل سه‌بعدی خالی است');
-  const scale=7/Math.max(size.y,0.001);
-  model.scale.setScalar(scale);
-  model.position.set(-center.x*scale,-bounds.min.y*scale,-center.z*scale);
-  model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true}});
-  while(huggy.children.length) huggy.remove(huggy.children[0]);
-  huggy.add(model);
-  if(gltf.animations&&gltf.animations.length){
-    modelMixer=new THREE.AnimationMixer(model);
-    gltf.animations.forEach(clip=>modelMixer.clipAction(clip).play());
-  }
-  actualModelLoaded=true;
-  stateEl.textContent='مدل اصلی بارگذاری شد';
-  document.querySelector('#hint').textContent='مدل سه‌بعدی بارگذاری شد؛ روی زمین لمس کن تا هاگی دنبال انگشتت بیاید.';
-},undefined,error=>{
-  console.error('Could not load ./huggy_wuggy.glb',error);
-  stateEl.textContent='فایل مدل پیدا نشد';
-  document.querySelector('#hint').textContent='فایل huggy_wuggy.glb را کنار game.html در مخزن آپلود کن و صفحه را تازه‌سازی کن.';
-});
 const shadow=new THREE.Mesh(new THREE.CircleGeometry(2.4,32),new THREE.MeshBasicMaterial({color:0x14251a,transparent:true,opacity:.24}));shadow.rotation.x=-Math.PI/2;shadow.position.y=.025;scene.add(shadow);
 const raycaster=new THREE.Raycaster(),pointer=new THREE.Vector2(),groundPlane=new THREE.Plane(new THREE.Vector3(0,1,0),0),hit=new THREE.Vector3(),target=new THREE.Vector3(0,0,0);let hasTarget=false,running=false,paused=false,walk=0,dist=0,lastX=0,lastZ=0;
 const camOffset=new THREE.Vector3(0,75,38);
@@ -103,7 +73,7 @@ document.querySelector('#start').onclick=()=>{document.querySelector('#overlay')
 document.querySelector('#pause').onclick=()=>{paused=!paused;document.querySelector('#pause').textContent=paused?'ادامه':'توقف'};
 document.querySelector('#center').onclick=()=>{camera.position.set(huggy.position.x+camOffset.x,huggy.position.y+camOffset.y,huggy.position.z+camOffset.z);camera.lookAt(huggy.position.x,1,huggy.position.z)};
 const clock=new THREE.Clock();
-function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDelta(),.04);if(modelMixer)modelMixer.update(dt);if(running&&!paused&&hasTarget){const dx=target.x-huggy.position.x,dz=target.z-huggy.position.z,d=Math.hypot(dx,dz);if(d>.8){const speed=Math.min(13,Math.max(3,d*1.6));const step=Math.min(d,speed*dt);huggy.position.x+=dx/d*step;huggy.position.z+=dz/d*step;huggy.rotation.y=Math.atan2(dx,dz);walk+=dt*9;dist+=step*.08;stateEl.textContent='در حال حرکت';}else stateEl.textContent='رسیدم!';}
+function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDelta(),.04);if(running&&!paused&&hasTarget){const dx=target.x-huggy.position.x,dz=target.z-huggy.position.z,d=Math.hypot(dx,dz);if(d>.8){const speed=Math.min(13,Math.max(3,d*1.6));const step=Math.min(d,speed*dt);huggy.position.x+=dx/d*step;huggy.position.z+=dz/d*step;huggy.rotation.y=Math.atan2(dx,dz);walk+=dt*9;dist+=step*.08;stateEl.textContent='در حال حرکت';}else stateEl.textContent='رسیدم!';}
 const moving=running&&!paused&&hasTarget&&Math.hypot(target.x-huggy.position.x,target.z-huggy.position.z)>.8;
 if(moving){const swing=Math.sin(walk)*.55;armL.rotation.x=swing;armR.rotation.x=-swing;legL.rotation.x=-swing;legR.rotation.x=swing;huggy.position.y=Math.abs(Math.sin(walk*2))*.08}else{armL.rotation.x*=.85;armR.rotation.x*=.85;legL.rotation.x*=.85;legR.rotation.x*=.85;huggy.position.y*=.8}
 shadow.position.x=huggy.position.x;shadow.position.z=huggy.position.z;
