@@ -425,7 +425,23 @@ export default async ({ req, res, log, error }) => {
       return respond({ status: "ok", is_owner: Boolean(user && user.role === "owner"), claim_available: !exists, ownerExists: exists });
     }
 
-    if ((path === "/owner/register" || path === "/owner/claim") && method === "POST") {
+    if (path === "/owner/claim" && method === "POST") {
+      const user = await getUser(req);
+      if (!user) return respond({ error: "ابتدا وارد حساب کاربری شوید." }, 401);
+      const body = await readBody(req);
+      const secret = process.env.OWNER_SECRET || "";
+      if (!secret) return respond({ error: "OWNER_SECRET در تنظیمات تابع ثبت نشده است." }, 500);
+      if (String(body.key || "") !== secret) return respond({ error: "کلید مالک اشتباه است." }, 403);
+      const current = await getRow("profiles", user.id);
+      if (!current) return respond({ error: "پروفایل حساب پیدا نشد." }, 404);
+      if (current.role === "owner") return respond({ status: "ok", role: "owner", user: publicUser(current) });
+      if (await ownerExists()) return respond({ error: "حساب مالک قبلاً ساخته شده است." }, 409);
+      await updateRow("profiles", user.id, { role: "owner" });
+      const promoted = await getRow("profiles", user.id);
+      return respond({ status: "ok", role: "owner", user: publicUser(promoted) });
+    }
+
+    if (path === "/owner/register" && method === "POST") {
       const body = await readBody(req);
       const secret = process.env.OWNER_SECRET || "";
       if (!secret) return respond({ error: "OWNER_SECRET در تنظیمات تابع ثبت نشده است." }, 500);
