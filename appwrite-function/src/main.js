@@ -787,8 +787,13 @@ export default async ({ req, res, log, error }) => {
       const member = user ? await membership(chatId, user.id) : null;
       if (chat.type === "private" && !member) return respond({ error: "اجازه مشاهده این گفتگو را ندارید." }, 403);
       const rows = await listRows("messages", [queryEqual("chat_id", chatId), queryOrder("$createdAt", "asc"), queryLimit(200)]);
+      const pinRows = await listRows("pins", [queryEqual("chat_id", chatId), queryLimit(1000)]);
+      const pinnedMessageIds = new Set(pinRows.map(pin => String(pin.message_id || "")));
       const messages = [];
-      for (const row of rows) messages.push(await getMessageWithSender(row));
+      for (const row of rows) {
+        const message = await getMessageWithSender(row);
+        messages.push({ ...message, is_pinned: pinnedMessageIds.has(String(row.$id)) });
+      }
       return respond({ status: "ok", messages: messages });
     }
 
