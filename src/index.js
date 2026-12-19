@@ -420,7 +420,7 @@ export default {
         }
         const fileName = String(file.name || "avatar").replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 100);
         const fileId = randomId();
-        const endpoint = String(env.APPWRITE_ENDPOINT).replace(/\\/+$/, "");
+        const endpoint = String(env.APPWRITE_ENDPOINT).replace(/\/+$/, "");
         const bucketId = "6b22c3e300204dd1e2d0";
         const uploadForm = new FormData();
         uploadForm.append("fileId", fileId);
@@ -454,7 +454,7 @@ export default {
           "SELECT id FROM users WHERE avatar_url LIKE ? LIMIT 1"
         ).bind("%/profile/avatar/" + fileId).first();
         if (!exists) return json({ error: "تصویر پروفایل پیدا نشد." }, 404, headers);
-        const endpoint = String(env.APPWRITE_ENDPOINT).replace(/\\/+$/, "");
+        const endpoint = String(env.APPWRITE_ENDPOINT).replace(/\/+$/, "");
         const bucketId = "6b22c3e300204dd1e2d0";
         const imageResponse = await fetch(
           endpoint + "/storage/buckets/" + bucketId + "/files/" + fileId + "/view",
