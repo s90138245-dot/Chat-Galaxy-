@@ -129,6 +129,26 @@ function getToken(request) {
   return header.startsWith("Bearer ") ? header.slice(7).trim() : "";
 }
 
+let profileSchemaPromise = null;
+
+async function ensureProfileSchema(env) {
+  if (!profileSchemaPromise) {
+    profileSchemaPromise = (async () => {
+      const columns = await env.DB.prepare("PRAGMA table_info(users)").all();
+      const hasDisplayName = (columns.results || []).some(column => column.name === "display_name");
+      if (!hasDisplayName) {
+        await env.DB.prepare(
+          "ALTER TABLE users ADD COLUMN display_name TEXT NOT NULL DEFAULT ''"
+        ).run();
+      }
+    })().catch(error => {
+      profileSchemaPromise = null;
+      throw error;
+    });
+  }
+  await profileSchemaPromise;
+}
+
 async function getUser(request, env) {
   const token = getToken(request);
   if (!token) return null;
@@ -237,6 +257,8 @@ export default {
       if (!env.DB) {
         return json({ error: "اتصال دیتابیس برقرار نیست." }, 500, headers);
       }
+
+      await ensureProfileSchema(env);
 
       const url = new URL(request.url);
       const path = url.pathname.replace(/\/+$/, "") || "/";
