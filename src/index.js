@@ -652,7 +652,7 @@ export default {
           for (let offset = 0; offset < file.size; offset += chunkSize) {
             const end = Math.min(offset + chunkSize, file.size);
             const part = new FormData();
-            part.append("fileId", fileId);
+            if (offset === 0) part.append("fileId", fileId);
             part.append("file", file.slice(offset, end, mime), fileName);
             const chunkHeaders = {
               ...baseHeaders,
