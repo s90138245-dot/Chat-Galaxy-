@@ -388,6 +388,8 @@
     let replyTo = null;
     let messageRefreshTimer = null;
     let messageFetchInProgress = false;
+    let messageFetchChatId = '';
+    let messageFetchRequestId = 0;
     
     let tempSetupEmoji = "👽";
     let tempProfileEmoji = "👽";
@@ -1448,23 +1450,28 @@
     }
 
     async function fetchMessages(silent = false) {
-        if (!currentChatId || messageFetchInProgress) return;
-        messageFetchInProgress = true;
+        if (!currentChatId) return;
         const requestedChatId = currentChatId;
+        // A request for another chat must not block this chat's history request.
+        if (messageFetchInProgress && messageFetchChatId === requestedChatId) return;
+        messageFetchInProgress = true;
+        messageFetchChatId = requestedChatId;
+        const requestId = ++messageFetchRequestId;
         try {
             const result = await apiRequest('/messages?chat_id=' + encodeURIComponent(requestedChatId), 'GET', null, 20000);
-            if (requestedChatId !== currentChatId) return;
+            if (requestedChatId !== currentChatId || requestId !== messageFetchRequestId) return;
             const nextMessages = Array.isArray(result.messages) ? result.messages : [];
-            // Polling returns the same history frequently. Avoid rebuilding the DOM
-            // when nothing changed, otherwise mobile scroll momentum gets interrupted.
             if (JSON.stringify(nextMessages) !== JSON.stringify(messages)) {
                 messages = nextMessages;
                 renderMessages();
             }
         } catch (e) {
-            if (!silent) alert('دریافت پیام‌ها ناموفق بود: ' + e.message);
+            if (!silent && requestedChatId === currentChatId && requestId === messageFetchRequestId) alert('دریافت پیام‌ها ناموفق بود: ' + e.message);
         } finally {
-            messageFetchInProgress = false;
+            if (requestId === messageFetchRequestId) {
+                messageFetchInProgress = false;
+                messageFetchChatId = '';
+            }
         }
     }
 
@@ -1618,6 +1625,14 @@
     async function openChat(id, name, emoji) {
         if (!id) return;
         currentChatId = id;
+        // Clear the previous conversation immediately, before any network request.
+        messages = [];
+        messageFetchRequestId++;
+        messageFetchInProgress = false;
+        messageFetchChatId = '';
+        const messageBox = document.getElementById('chatMessagesBox');
+        if (messageBox) messageBox.innerHTML = '';
+        cancelReply();
         currentChat = chatCache.find(c => String(c.id) === String(id)) || null;
         if (!currentChat) {
             try {
@@ -1651,6 +1666,9 @@
             messageRefreshTimer = null;
         }
         currentChatId = '';
+        messageFetchRequestId++;
+        messageFetchInProgress = false;
+        messageFetchChatId = '';
         currentChat = null;
         updateChatComposer();
         messages = [];
