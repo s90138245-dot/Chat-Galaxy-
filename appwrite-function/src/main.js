@@ -607,7 +607,7 @@ export default async ({ req, res, log, error }) => {
       if (!file || typeof file.arrayBuffer !== "function") return respond({ error: "تصویری انتخاب نشده است." }, 400);
       const mime = String(file.type || "").toLowerCase();
       if (!["image/jpeg", "image/png", "image/webp"].includes(mime)) return respond({ error: "فقط تصویر JPG، PNG یا WEBP مجاز است." }, 415);
-      if (file.size < 1 || file.size > 4 * 1024 * 1024) return respond({ error: "حجم تصویر باید کمتر از ۴.۵ مگابایت باشد." }, 413);
+      if (file.size < 1 || file.size > 50 * 1024 * 1024) return respond({ error: "حجم تصویر باید کمتر از ۵۰ مگابایت باشد." }, 413);
       const bucketId = "6b22c3e300204dd1e2d0";
       const fileId = randomId(16);
       const uploadForm = new FormData();
@@ -644,7 +644,7 @@ export default async ({ req, res, log, error }) => {
       if (!file || typeof file.arrayBuffer !== "function") return respond({ error: "تصویری انتخاب نشده است." }, 400);
       const mime = String(file.type || "").toLowerCase();
       if (!["image/jpeg", "image/png", "image/webp"].includes(mime)) return respond({ error: "فقط تصویر JPG، PNG یا WEBP مجاز است." }, 415);
-      if (file.size < 1 || file.size > 4 * 1024 * 1024) return respond({ error: "حجم تصویر باید کمتر از ۴.۵ مگابایت باشد." }, 413);
+      if (file.size < 1 || file.size > 50 * 1024 * 1024) return respond({ error: "حجم تصویر باید کمتر از ۵۰ مگابایت باشد." }, 413);
       const bucketId = "6b22c3e300204dd1e2d0";
       const fileId = randomId(16);
       const uploadForm = new FormData();
@@ -702,7 +702,7 @@ export default async ({ req, res, log, error }) => {
       const kind = String(form.get("kind") || "file");
       const file = form.get("file");
       if (!chatId || !file || typeof file.arrayBuffer !== "function") return respond({ error: "فایل یا شناسه گفتگو ارسال نشده است." }, 400);
-      if (file.size < 1 || file.size > 4 * 1024 * 1024) return respond({ error: "حجم فایل باید کمتر از ۴.۵ مگابایت باشد." }, 413);
+      if (file.size < 1 || file.size > 50 * 1024 * 1024) return respond({ error: "حجم فایل باید کمتر از ۵۰ مگابایت باشد." }, 413);
       const chat = await getChat(chatId);
       if (!chat) return respond({ error: "گفتگو پیدا نشد." }, 404);
       const member = await membership(chatId, user.id);
