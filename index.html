@@ -257,7 +257,7 @@
       <label class="block text-sm text-gray-300 mb-2">عکس پروفایل گروه یا کانال</label>
       <input id="editChatAvatarFile" type="file" accept="image/png,image/jpeg,image/webp" class="w-full text-sm mb-2" onchange="previewAvatarFile(this,'editChatAvatarPreview')">
       <img id="editChatAvatarPreview" alt="پیش‌نمایش عکس جدید" style="display:none;width:92px;height:92px;object-fit:cover;border-radius:18px;margin:6px auto 0">
-      <p class="text-xs text-gray-400 text-center mt-1">PNG، JPG یا WEBP؛ حداکثر ۴.۵ مگابایت</p>
+      <p class="text-xs text-gray-400 text-center mt-1">PNG، JPG یا WEBP؛ حداکثر ۵۰ مگابایت</p>
     </div>
     <label class="block text-sm text-gray-300 mb-1">نام گروه یا کانال</label>
     <input id="editChatName" type="text" maxlength="80" placeholder="نام جدید" class="w-full bg-slate-800 text-white rounded-xl p-3 mb-3 border border-slate-700 outline-none">
@@ -1023,10 +1023,10 @@
         const preview = document.getElementById(previewId);
         if (!preview) return;
         if (!file) { preview.style.display = 'none'; return; }
-        if (!/^image\/(png|jpeg|webp)$/.test(file.type) || file.size > 4 * 1024 * 1024) {
+        if (!/^image\/(png|jpeg|webp)$/.test(file.type) || file.size > 50 * 1024 * 1024) {
             input.value = '';
             preview.style.display = 'none';
-            alert('فقط تصویر PNG، JPG یا WEBP تا حجم ۴.۵ مگابایت مجاز است.');
+            alert('فقط تصویر PNG، JPG یا WEBP تا حجم ۵۰ مگابایت مجاز است.');
             return;
         }
         preview.src = URL.createObjectURL(file);
@@ -1303,8 +1303,8 @@
             alert('فقط مالک و مدیران کانال می‌توانند فایل ارسال کنند.');
             return;
         }
-        if (file.size > 4 * 1024 * 1024) {
-            alert('حجم هر فایل باید کمتر از ۴.۵ مگابایت باشد.');
+        if (file.size > 50 * 1024 * 1024) {
+            alert('حجم هر فایل باید کمتر از ۵۰ مگابایت باشد.');
             return;
         }
         const form = new FormData();
@@ -1371,7 +1371,7 @@
                 activeRecordStream = null;
                 activeRecorder = null;
                 if (!blob.size) { alert('صدایی ضبط نشد؛ دوباره امتحان کن.'); return; }
-                if (blob.size > 4 * 1024 * 1024) { alert('حجم پیام صوتی از سقف ۴ مگابایت بیشتر شده است. کوتاه‌تر ضبط کن.'); return; }
+                if (blob.size > 50 * 1024 * 1024) { alert('حجم پیام صوتی از سقف ۵۰ مگابایت بیشتر شده است. کوتاه‌تر ضبط کن.'); return; }
                 const extensions = { 'audio/webm':'webm', 'audio/mp4':'m4a', 'audio/ogg':'ogg', 'audio/mpeg':'mp3', 'audio/wav':'wav' };
                 const ext = extensions[mime] || 'webm';
                 const file = new File([blob], 'voice-' + Date.now() + '.' + ext, { type: mime });
