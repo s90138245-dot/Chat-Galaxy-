@@ -444,7 +444,7 @@ export default {
       }
 
       // نمایش تصویر پروفایل ذخیره‌شده
-      const profileAvatarMatch = path.match(/^\\/profile\\/avatar\\/([a-fA-F0-9]{32})$/);
+      const profileAvatarMatch = path.match(/^\/profile\/avatar\/([a-fA-F0-9]{32})$/);
       if (profileAvatarMatch && method === "GET") {
         if (!env.APPWRITE_ENDPOINT || !env.APPWRITE_PROJECT_ID || !env.APPWRITE_API_KEY) {
           return json({ error: "تنظیمات Appwrite در Worker کامل نیست." }, 500, headers);
@@ -468,7 +468,7 @@ export default {
       }
 
       // نمایش پروفایل عمومی کاربران
-      const publicUserMatch = path.match(/^\\/users\\/([^/]+)$/);
+      const publicUserMatch = path.match(/^\/users\/([^/]+)$/);
       if (publicUserMatch && method === "GET") {
         const user = await requireUser(request, env);
         if (!user) return json({ error: "ابتدا وارد حساب شوید." }, 401, headers);
