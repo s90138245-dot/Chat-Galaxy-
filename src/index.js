@@ -1,6 +1,6 @@
 
 const ALLOWED_ORIGIN = "https://s90138245-dot.github.io";
-const ITERATIONS = 310000;
+const ITERATIONS = 100000;
 const SESSION_DAYS = 30;
 
 const json = (data, status = 200, headers = {}) =>
@@ -580,6 +580,151 @@ export default {
         return json({ status: "ok" }, 200, headers);
       }
 
+      // آپلود فایل در Appwrite Storage با سقف ۵۰ مگابایت
+      if (path === "/media" && method === "POST") {
+        const user = await requireUser(request, env);
+        if (!user) return json({ error: "ابتدا وارد حساب شوید." }, 401, headers);
+        if (!env.APPWRITE_ENDPOINT || !env.APPWRITE_PROJECT_ID || !env.APPWRITE_API_KEY) {
+          return json({ error: "تنظیمات Appwrite در Worker کامل نیست." }, 500, headers);
+        }
+
+        const form = await request.formData();
+        const chatId = String(form.get("chat_id") || "");
+        const requestedKind = String(form.get("kind") || "");
+        const file = form.get("file");
+        if (!chatId || !file || typeof file.arrayBuffer !== "function") {
+          return json({ error: "فایل یا شناسه گفتگو ارسال نشده است." }, 400, headers);
+        }
+        if (!file.size || file.size > 50 * 1024 * 1024) {
+          return json({ error: "حجم فایل باید بیشتر از صفر و حداکثر ۵۰ مگابایت باشد." }, 413, headers);
+        }
+
+        const chat = await getChat(env, chatId);
+        if (!chat) return json({ error: "گفتگو پیدا نشد." }, 404, headers);
+        const member = await isChatMember(env, chatId, user.id);
+        if (!member) return json({ error: "ابتدا باید عضو این گفتگو شوید." }, 403, headers);
+        if (chat.type === "channel" && !(await canManageChat(env, chatId, user))) {
+          return json({ error: "فقط مالک و مدیران کانال می‌توانند فایل ارسال کنند." }, 403, headers);
+        }
+
+        const fileName = String(file.name || "upload").replace(/[\\/\r\n]/g, "_").slice(0, 180);
+        const extension = (fileName.split(".").pop() || "").toLowerCase();
+        const allowedExtensions = new Set([
+          "jpg","jpeg","png","gif","webp","pdf","txt","doc","docx","xls","xlsx",
+          "ppt","pptx","zip","mp4","mov","webm","mp3","wav","m4a","ogg"
+        ]);
+        if (!allowedExtensions.has(extension)) {
+          return json({ error: "پسوند این فایل پشتیبانی نمی‌شود." }, 415, headers);
+        }
+
+        const mime = String(file.type || "application/octet-stream").slice(0, 120);
+        const kind = requestedKind === "image" || mime.startsWith("image/") ? "image"
+          : requestedKind === "audio" || mime.startsWith("audio/") ? "audio"
+          : mime.startsWith("video/") || ["mp4","mov","webm"].includes(extension) ? "video"
+          : "file";
+
+        const endpoint = String(env.APPWRITE_ENDPOINT).replace(/\/+$/, "");
+        const bucketId = "6b22c3e300204dd1e2d0";
+        const fileId = randomId();
+        const uploadUrl = endpoint + "/storage/buckets/" + bucketId + "/files";
+        const baseHeaders = {
+          "X-Appwrite-Project": env.APPWRITE_PROJECT_ID,
+          "X-Appwrite-Key": env.APPWRITE_API_KEY
+        };
+        const chunkSize = 5 * 1024 * 1024;
+        let appwriteResponse;
+
+        if (file.size <= chunkSize) {
+          const part = new FormData();
+          part.append("fileId", fileId);
+          part.append("file", file, fileName);
+          appwriteResponse = await fetch(uploadUrl, {
+            method: "POST", headers: baseHeaders, body: part
+          });
+        } else {
+          for (let offset = 0; offset < file.size; offset += chunkSize) {
+            const end = Math.min(offset + chunkSize, file.size);
+            const part = new FormData();
+            if (offset === 0) part.append("fileId", fileId);
+            part.append("file", file.slice(offset, end, mime), fileName);
+            const chunkHeaders = {
+              ...baseHeaders,
+              "Content-Range": "bytes " + offset + "-" + (end - 1) + "/" + file.size
+            };
+            if (offset > 0) chunkHeaders["X-Appwrite-ID"] = fileId;
+            appwriteResponse = await fetch(uploadUrl, {
+              method: "POST", headers: chunkHeaders, body: part
+            });
+            if (!appwriteResponse.ok) break;
+          }
+        }
+
+        if (!appwriteResponse || !appwriteResponse.ok) {
+          const detail = appwriteResponse ? (await appwriteResponse.text()).slice(0, 400) : "";
+          return json({ error: "بارگذاری در فضای فایل ناموفق بود.", detail: detail || "Appwrite upload failed" }, 502, headers);
+        }
+
+        const messageId = randomId();
+        const mediaContent = JSON.stringify({
+          galaxy_media: 1, file_id: fileId, name: fileName, mime, size: file.size, kind
+        });
+        await env.DB.prepare("INSERT INTO messages (id, chat_id, sender_id, content, reply_to) VALUES (?, ?, ?, ?, NULL)")
+          .bind(messageId, chatId, user.id, mediaContent).run();
+
+        return json({ status: "ok", file_id: fileId, message_id: messageId }, 201, headers);
+      }
+
+      // دانلود فایل فقط برای اعضای همان گفتگو
+      const mediaMatch = path.match(/^\\/media\\/([a-fA-F0-9]{32})$/);
+      if (mediaMatch && method === "GET") {
+        const user = await requireUser(request, env);
+        if (!user) return json({ error: "ابتدا وارد حساب شوید." }, 401, headers);
+        if (!env.APPWRITE_ENDPOINT || !env.APPWRITE_PROJECT_ID || !env.APPWRITE_API_KEY) {
+          return json({ error: "تنظیمات Appwrite در Worker کامل نیست." }, 500, headers);
+        }
+
+        const fileId = mediaMatch[1];
+        const chatId = String(url.searchParams.get("chat_id") || "");
+        if (!chatId) return json({ error: "شناسه گفتگو ارسال نشده است." }, 400, headers);
+        const chat = await getChat(env, chatId);
+        if (!chat || !(await isChatMember(env, chatId, user.id))) {
+          return json({ error: "اجازه دریافت این فایل را ندارید." }, 403, headers);
+        }
+
+        const row = await env.DB.prepare(
+          "SELECT content FROM messages WHERE chat_id = ? AND content LIKE ? LIMIT 1"
+        ).bind(chatId, "%" + fileId + "%").first();
+        if (!row) return json({ error: "فایل در این گفتگو پیدا نشد." }, 404, headers);
+
+        let media;
+        try { media = JSON.parse(row.content); } catch { media = null; }
+        if (!media || media.galaxy_media !== 1 || media.file_id !== fileId) {
+          return json({ error: "اطلاعات فایل معتبر نیست." }, 404, headers);
+        }
+
+        const endpoint = String(env.APPWRITE_ENDPOINT).replace(/\\/+$/, "");
+        const bucketId = "6b22c3e300204dd1e2d0";
+        const downloadUrl = endpoint + "/storage/buckets/" + bucketId + "/files/" + fileId + "/download";
+        const fileResponse = await fetch(downloadUrl, {
+          headers: {
+            "X-Appwrite-Project": env.APPWRITE_PROJECT_ID,
+            "X-Appwrite-Key": env.APPWRITE_API_KEY
+          }
+        });
+        if (!fileResponse.ok) {
+          return json({ error: "دریافت فایل ناموفق بود.", detail: "HTTP " + fileResponse.status }, 502, headers);
+        }
+        return new Response(fileResponse.body, {
+          status: 200,
+          headers: {
+            ...headers,
+            "Content-Type": media.mime || "application/octet-stream",
+            "Cache-Control": "private, no-store",
+            "Content-Disposition": "inline; filename*=UTF-8''" + encodeURIComponent(media.name || "download")
+          }
+        });
+      }
+
       // دریافت پیام‌های یک گفتگو
       if (path === "/messages" && method === "GET") {
         const user = await requireUser(request, env);
@@ -634,15 +779,8 @@ export default {
 
         const member = await isChatMember(env, chatId, user.id);
 
-        if (!member && chat.type === "private") {
-          return json({ error: "عضو این گفتگو نیستید." }, 403, headers);
-        }
-
-        if (!member && chat.type !== "private") {
-          await env.DB.prepare(`
-            INSERT OR IGNORE INTO memberships (chat_id, user_id, role)
-            VALUES (?, ?, 'member')
-          `).bind(chatId, user.id).run();
+        if (!member) {
+          return json({ error: "ابتدا باید عضو این گفتگو شوید." }, 403, headers);
         }
 
         if (chat.type === "channel" && !(await canManageChat(env, chatId, user))) {
@@ -976,4 +1114,3 @@ export default {
     }
   }
 };
-‌
