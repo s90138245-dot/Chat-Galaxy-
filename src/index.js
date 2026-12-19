@@ -607,7 +607,7 @@ export default {
           return json({ error: "فقط مالک و مدیران کانال می‌توانند فایل ارسال کنند." }, 403, headers);
         }
 
-        const fileName = String(file.name || "upload").replace(/[\\/\r\n]/g, "_").slice(0, 180);
+        const fileName = String(file.name || "upload").replaceAll("/", "_").replaceAll("\\", "_").replaceAll("\r", "_").replaceAll("\n", "_").slice(0, 180);
         const extension = (fileName.split(".").pop() || "").toLowerCase();
         const allowedExtensions = new Set([
           "jpg","jpeg","png","gif","webp","pdf","txt","doc","docx","xls","xlsx",
