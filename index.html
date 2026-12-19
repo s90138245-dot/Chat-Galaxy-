@@ -351,7 +351,7 @@
             <i class="fas fa-times float-left text-red-500 cursor-pointer" onclick="cancelReply()"></i>
         </div>
 
-        <input id="mediaFileInput" type="file" accept="image/*,audio/*,application/pdf,text/plain,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.zip" hidden onchange="uploadSelectedMedia(event)">
+        <input id="mediaFileInput" type="file" accept="image/*,audio/*,video/*,application/pdf,text/plain,.jpg,.jpeg,.png,.gif,.webp,.pdf,.txt,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.zip,.mp4,.mov,.webm,.mp3,.wav,.m4a,.ogg" hidden onchange="uploadSelectedMedia(event)">
         <div id="channelReadOnlyNotice" style="display:none;text-align:center;padding:13px 12px;color:#a5b4fc;background:var(--theme-nav);border-top:1px solid var(--theme-border);font-size:13px;">
             <i class="fas fa-lock"></i> فقط مالک و مدیران این کانال می‌توانند پیام ارسال کنند.
         </div>
@@ -725,12 +725,12 @@
         const password = document.getElementById("authPassword").value;
         const status = document.getElementById("authStatus");
         const button = document.getElementById("authSubmitBtn");
-        if (!/^[a-z0-9_]{3,20}$/.test(username)) {
-            status.textContent = "نام کاربری باید ۳ تا ۲۰ حرف انگلیسی، عدد یا _ باشد.";
+        if (!/^[a-z0-9_]{3,30}$/.test(username)) {
+            status.textContent = "نام کاربری باید ۳ تا ۳۰ حرف انگلیسی، عدد یا _ باشد.";
             return;
         }
-        if (password.length < 10 || password.length > 128) {
-            status.textContent = "رمز عبور باید بین ۱۰ تا ۱۲۸ نویسه باشد.";
+        if (password.length < 6 || password.length > 200) {
+            status.textContent = "رمز عبور باید بین ۶ تا ۲۰۰ نویسه باشد.";
             return;
         }
         button.disabled = true;
@@ -1390,6 +1390,12 @@
             audio.controls = true; audio.preload = 'metadata'; audio.src = objectUrl;
             audio.style.cssText = 'display:block;width:min(260px,100%);';
             container.replaceChildren(audio);
+        } else if (media.kind === 'video') {
+            const video = document.createElement('video');
+            video.controls = true; video.preload = 'metadata'; video.src = objectUrl;
+            video.playsInline = true;
+            video.style.cssText = 'display:block;width:min(100%,320px);max-height:320px;border-radius:12px;background:#000;';
+            container.replaceChildren(video);
         } else {
             const link = document.createElement('a');
             link.href = objectUrl; link.download = media.name || 'download';
@@ -1510,7 +1516,7 @@
             let media = null;
             try { const parsed = JSON.parse(msg.content || ''); if (parsed && parsed.galaxy_media === 1) media = parsed; } catch (_) {}
             if (media) {
-                body.textContent = media.kind === 'image' ? 'در حال بارگذاری تصویر…' : media.kind === 'audio' ? 'در حال بارگذاری پیام صوتی…' : 'در حال بارگذاری فایل…';
+                body.textContent = media.kind === 'image' ? 'در حال بارگذاری تصویر…' : media.kind === 'audio' ? 'در حال بارگذاری پیام صوتی…' : media.kind === 'video' ? 'در حال بارگذاری ویدیو…' : 'در حال بارگذاری فایل…';
                 attachMediaPreview(body, media, msg.chat_id).catch(() => { body.textContent = 'دریافت فایل ناموفق بود.'; });
             } else {
                 body.textContent = msg.text || msg.content || '';
