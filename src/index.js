@@ -144,7 +144,7 @@ async function getUser(request, env) {
   if (!session) return null;
 
   const user = await env.DB.prepare(`
-    SELECT id, username, avatar_url, bio, role, created_at
+    SELECT id, username, display_name, avatar_url, bio, role, created_at
     FROM users
     WHERE id = ?
   `).bind(session.user_id).first();
@@ -301,7 +301,7 @@ export default {
         `).bind(id, username, passwordHash).run();
 
         const user = await env.DB.prepare(`
-          SELECT id, username, avatar_url, bio, role, created_at
+          SELECT id, username, display_name, avatar_url, bio, role, created_at
           FROM users WHERE id = ?
         `).bind(id).first();
 
@@ -335,6 +335,7 @@ export default {
         const user = {
           id: userRecord.id,
           username: userRecord.username,
+          display_name: userRecord.display_name || userRecord.username,
           avatar_url: userRecord.avatar_url,
           bio: userRecord.bio,
           role: userRecord.role,
@@ -352,6 +353,131 @@ export default {
         if (!user) return json({ error: "نشست معتبر نیست." }, 401, headers);
 
         return json({ status: "ok", user }, 200, headers);
+      }
+
+      // دریافت و ذخیره پروفایل کاربر
+      if (path === "/profile" && method === "GET") {
+        const user = await requireUser(request, env);
+        if (!user) return json({ error: "ابتدا وارد حساب شوید." }, 401, headers);
+        const profile = await env.DB.prepare(`
+          SELECT id, username, display_name, avatar_url, bio, role, created_at
+          FROM users WHERE id = ?
+        `).bind(user.id).first();
+        return json({ status: "ok", user: profile }, 200, headers);
+      }
+
+      if (path === "/profile" && method === "POST") {
+        const user = await requireUser(request, env);
+        if (!user) return json({ error: "ابتدا وارد حساب شوید." }, 401, headers);
+        const body = await readBody(request);
+        const displayName = String(body.display_name || "").trim();
+        const username = String(body.username || "").trim().replace(/^@/, "");
+        const bio = String(body.bio || "").trim();
+
+        if (!displayName || displayName.length > 40) {
+          return json({ error: "نام نمایشی باید بین ۱ تا ۴۰ نویسه باشد." }, 400, headers);
+        }
+        if (!/^[a-zA-Z0-9_]{3,30}$/.test(username)) {
+          return json({ error: "آیدی باید ۳ تا ۳۰ نویسه و فقط شامل حروف انگلیسی، عدد یا زیرخط باشد." }, 400, headers);
+        }
+        if (bio.length > 300) {
+          return json({ error: "بیوگرافی نمی‌تواند بیشتر از ۳۰۰ نویسه باشد." }, 400, headers);
+        }
+
+        const duplicate = await env.DB.prepare(
+          "SELECT id FROM users WHERE username = ? AND id != ? LIMIT 1"
+        ).bind(username, user.id).first();
+        if (duplicate) return json({ error: "این آیدی قبلاً توسط کاربر دیگری انتخاب شده است." }, 409, headers);
+
+        await env.DB.prepare(
+          "UPDATE users SET username = ?, display_name = ?, bio = ? WHERE id = ?"
+        ).bind(username, displayName, bio, user.id).run();
+
+        const saved = await env.DB.prepare(
+          "SELECT id, username, display_name, avatar_url, bio, role, created_at FROM users WHERE id = ?"
+        ).bind(user.id).first();
+        return json({ status: "ok", user: saved }, 200, headers);
+      }
+
+      // آپلود تصویر پروفایل در Appwrite
+      if (path === "/profile/avatar" && method === "POST") {
+        const user = await requireUser(request, env);
+        if (!user) return json({ error: "ابتدا وارد حساب شوید." }, 401, headers);
+        if (!env.APPWRITE_ENDPOINT || !env.APPWRITE_PROJECT_ID || !env.APPWRITE_API_KEY) {
+          return json({ error: "تنظیمات Appwrite در Worker کامل نیست." }, 500, headers);
+        }
+        const form = await request.formData();
+        const file = form.get("file");
+        if (!file || typeof file.arrayBuffer !== "function") {
+          return json({ error: "تصویر ارسال نشده است." }, 400, headers);
+        }
+        if (!file.size || file.size > 4.5 * 1024 * 1024) {
+          return json({ error: "حجم تصویر باید بیشتر از صفر و حداکثر ۴.۵ مگابایت باشد." }, 413, headers);
+        }
+        const mime = String(file.type || "").toLowerCase();
+        if (!["image/png", "image/jpeg", "image/webp"].includes(mime)) {
+          return json({ error: "فقط تصویر PNG، JPG یا WEBP مجاز است." }, 415, headers);
+        }
+        const fileName = String(file.name || "avatar").replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 100);
+        const fileId = randomId();
+        const endpoint = String(env.APPWRITE_ENDPOINT).replace(/\\/+$/, "");
+        const bucketId = "6b22c3e300204dd1e2d0";
+        const uploadForm = new FormData();
+        uploadForm.append("fileId", fileId);
+        uploadForm.append("file", file, fileName);
+        const upload = await fetch(endpoint + "/storage/buckets/" + bucketId + "/files", {
+          method: "POST",
+          headers: {
+            "X-Appwrite-Project": env.APPWRITE_PROJECT_ID,
+            "X-Appwrite-Key": env.APPWRITE_API_KEY
+          },
+          body: uploadForm
+        });
+        if (!upload.ok) {
+          const detail = (await upload.text()).slice(0, 300);
+          return json({ error: "بارگذاری تصویر در Appwrite ناموفق بود.", detail }, 502, headers);
+        }
+        const avatarUrl = "https://galaxy-chat-api.s90138245.workers.dev/profile/avatar/" + fileId;
+        await env.DB.prepare("UPDATE users SET avatar_url = ? WHERE id = ?")
+          .bind(avatarUrl, user.id).run();
+        return json({ status: "ok", avatar_url: avatarUrl }, 201, headers);
+      }
+
+      // نمایش تصویر پروفایل ذخیره‌شده
+      const profileAvatarMatch = path.match(/^\\/profile\\/avatar\\/([a-fA-F0-9]{32})$/);
+      if (profileAvatarMatch && method === "GET") {
+        if (!env.APPWRITE_ENDPOINT || !env.APPWRITE_PROJECT_ID || !env.APPWRITE_API_KEY) {
+          return json({ error: "تنظیمات Appwrite در Worker کامل نیست." }, 500, headers);
+        }
+        const fileId = profileAvatarMatch[1];
+        const exists = await env.DB.prepare(
+          "SELECT id FROM users WHERE avatar_url LIKE ? LIMIT 1"
+        ).bind("%/profile/avatar/" + fileId).first();
+        if (!exists) return json({ error: "تصویر پروفایل پیدا نشد." }, 404, headers);
+        const endpoint = String(env.APPWRITE_ENDPOINT).replace(/\\/+$/, "");
+        const bucketId = "6b22c3e300204dd1e2d0";
+        const imageResponse = await fetch(
+          endpoint + "/storage/buckets/" + bucketId + "/files/" + fileId + "/view",
+          { headers: { "X-Appwrite-Project": env.APPWRITE_PROJECT_ID, "X-Appwrite-Key": env.APPWRITE_API_KEY } }
+        );
+        if (!imageResponse.ok) return json({ error: "دریافت تصویر ناموفق بود." }, 502, headers);
+        return new Response(imageResponse.body, {
+          status: 200,
+          headers: { ...headers, "Content-Type": imageResponse.headers.get("Content-Type") || "image/jpeg", "Cache-Control": "public, max-age=3600" }
+        });
+      }
+
+      // نمایش پروفایل عمومی کاربران
+      const publicUserMatch = path.match(/^\\/users\\/([^/]+)$/);
+      if (publicUserMatch && method === "GET") {
+        const user = await requireUser(request, env);
+        if (!user) return json({ error: "ابتدا وارد حساب شوید." }, 401, headers);
+        const targetId = decodeURIComponent(publicUserMatch[1]);
+        const profile = await env.DB.prepare(
+          "SELECT id, username, display_name, avatar_url, bio, created_at FROM users WHERE id = ?"
+        ).bind(targetId).first();
+        if (!profile) return json({ error: "پروفایل پیدا نشد." }, 404, headers);
+        return json({ status: "ok", user: { ...profile, display_name: profile.display_name || profile.username } }, 200, headers);
       }
 
       // خروج
@@ -424,7 +550,7 @@ export default {
         `).bind(id, username, passwordHash).run();
 
         const user = await env.DB.prepare(`
-          SELECT id, username, avatar_url, bio, role, created_at
+          SELECT id, username, display_name, avatar_url, bio, role, created_at
           FROM users WHERE id = ?
         `).bind(id).first();
 
