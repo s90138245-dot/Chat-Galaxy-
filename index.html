@@ -1682,7 +1682,7 @@
         if (status) status.textContent = "در حال بررسی کلید در سرور...";
         try {
             const result = await apiRequest("/owner/claim", "POST", { key });
-            if (result.status !== "ok" || result.role !== "owner") throw new Error("سرور مالکیت را تأیید نکرد.");
+            if (result.status !== "ok" || (result.role !== "owner" && result.user?.role !== "owner")) throw new Error(result.error || "سرور مالکیت را تأیید نکرد.");
             const verified = await apiRequest("/auth/me");
             if (verified?.user?.role !== "owner") throw new Error("نقش مالک در حساب تأیید نشد؛ دوباره وارد شو.");
             serverRole = "owner";
