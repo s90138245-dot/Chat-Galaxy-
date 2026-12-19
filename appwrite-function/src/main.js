@@ -693,11 +693,12 @@ export default async ({ req, res, log, error }) => {
       if (chat.type === "private" && !member) return respond({ error: "عضو این گفتگو نیستید." }, 403);
       if (isChannelChat(chat) && !(await canManageChat(chatId, user))) return respond({ error: "فقط مالک و مدیران کانال می‌توانند فایل ارسال کنند." }, 403);
       const mime = String(file.type || "application/octet-stream").toLowerCase();
-      const allowed = /^(image\/(jpeg|png|gif|webp)|audio\/(webm|ogg|mpeg|mp4|wav|x-wav)|application\/pdf|text\/plain|application\/(zip|vnd\.openxmlformats-officedocument\.[a-z0-9.-]+|msword|vnd\.ms-excel|vnd\.ms-powerpoint))$/;
+      const allowed = /^(image\/(jpeg|png|gif|webp)|audio\/(webm|ogg|mpeg|mp4|wav|x-wav)|video\/(mp4|webm|quicktime|ogg|x-matroska|x-msvideo|mpeg|3gpp|3gpp2)|application\/pdf|text\/plain|application\/(zip|vnd\.openxmlformats-officedocument\.[a-z0-9.-]+|msword|vnd\.ms-excel|vnd\.ms-powerpoint))$/;
       if (!allowed.test(mime)) return respond({ error: "این نوع فایل پشتیبانی نمی‌شود." }, 415);
-      if (!["image", "audio", "file"].includes(kind)) return respond({ error: "نوع رسانه معتبر نیست." }, 400);
+      if (!["image", "audio", "video", "file"].includes(kind)) return respond({ error: "نوع رسانه معتبر نیست." }, 400);
       if (kind === "image" && !mime.startsWith("image/")) return respond({ error: "فایل انتخاب‌شده تصویر نیست." }, 400);
       if (kind === "audio" && !mime.startsWith("audio/")) return respond({ error: "فایل انتخاب‌شده صوتی نیست." }, 400);
+      if (kind === "video" && !mime.startsWith("video/")) return respond({ error: "فایل انتخاب‌شده ویدیو نیست." }, 400);
       const bucketId = "6b22c3e300204dd1e2d0";
       const fileId = randomId(16);
       const uploadForm = new FormData();
