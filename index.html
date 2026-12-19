@@ -351,7 +351,7 @@
             <i class="fas fa-times float-left text-red-500 cursor-pointer" onclick="cancelReply()"></i>
         </div>
 
-        <input id="mediaFileInput" type="file" accept="image/*,audio/*,video/*,application/pdf,text/plain,.jpg,.jpeg,.png,.gif,.webp,.pdf,.txt,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.zip,.mp4,.mov,.webm,.mp3,.wav,.m4a,.ogg" hidden onchange="uploadSelectedMedia(event)">
+        <input id="mediaFileInput" type="file" accept="image/*,audio/*,application/pdf,text/plain,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.zip" hidden onchange="uploadSelectedMedia(event)">
         <div id="channelReadOnlyNotice" style="display:none;text-align:center;padding:13px 12px;color:#a5b4fc;background:var(--theme-nav);border-top:1px solid var(--theme-border);font-size:13px;">
             <i class="fas fa-lock"></i> فقط مالک و مدیران این کانال می‌توانند پیام ارسال کنند.
         </div>
@@ -1303,8 +1303,8 @@
             alert('فقط مالک و مدیران کانال می‌توانند فایل ارسال کنند.');
             return;
         }
-        if (file.size > 50 * 1024 * 1024) {
-            alert('حجم هر فایل حداکثر ۵۰ مگابایت است.');
+        if (file.size > 4.5 * 1024 * 1024) {
+            alert('حجم هر فایل باید کمتر از ۴.۵ مگابایت باشد.');
             return;
         }
         const form = new FormData();
@@ -1390,12 +1390,6 @@
             audio.controls = true; audio.preload = 'metadata'; audio.src = objectUrl;
             audio.style.cssText = 'display:block;width:min(260px,100%);';
             container.replaceChildren(audio);
-        } else if (media.kind === 'video') {
-            const video = document.createElement('video');
-            video.controls = true; video.preload = 'metadata'; video.src = objectUrl;
-            video.playsInline = true;
-            video.style.cssText = 'display:block;width:min(100%,320px);max-height:320px;border-radius:12px;background:#000;';
-            container.replaceChildren(video);
         } else {
             const link = document.createElement('a');
             link.href = objectUrl; link.download = media.name || 'download';
@@ -1516,7 +1510,7 @@
             let media = null;
             try { const parsed = JSON.parse(msg.content || ''); if (parsed && parsed.galaxy_media === 1) media = parsed; } catch (_) {}
             if (media) {
-                body.textContent = media.kind === 'image' ? 'در حال بارگذاری تصویر…' : media.kind === 'audio' ? 'در حال بارگذاری پیام صوتی…' : media.kind === 'video' ? 'در حال بارگذاری ویدیو…' : 'در حال بارگذاری فایل…';
+                body.textContent = media.kind === 'image' ? 'در حال بارگذاری تصویر…' : media.kind === 'audio' ? 'در حال بارگذاری پیام صوتی…' : 'در حال بارگذاری فایل…';
                 attachMediaPreview(body, media, msg.chat_id).catch(() => { body.textContent = 'دریافت فایل ناموفق بود.'; });
             } else {
                 body.textContent = msg.text || msg.content || '';
@@ -1666,8 +1660,8 @@
                 message_id: messageId,
                 reason: reason.trim().slice(0, 500)
             });
-            if (result.status !== "ok") throw new Error(result.error || "گزارش ثبت نشد.");
-            alert("گزارش با موفقیت ثبت شد." + (result.report_id ? " کد پیگیری: " + result.report_id : ""));
+            if (result.status !== "ok" || !result.report_id) throw new Error(result.error || "سرور شناسه ثبت گزارش را برنگرداند.");
+            alert("گزارش ثبت شد. کد پیگیری: " + result.report_id);
         } catch (error) {
             alert("ثبت گزارش ناموفق بود: " + error.message);
         }
