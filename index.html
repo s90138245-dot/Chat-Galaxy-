@@ -1023,7 +1023,7 @@
         const preview = document.getElementById(previewId);
         if (!preview) return;
         if (!file) { preview.style.display = 'none'; return; }
-        if (!/^image\/(png|jpeg|webp)$/.test(file.type) || file.size > 4.5 * 1024 * 1024) {
+        if (!/^image\/(png|jpeg|webp)$/.test(file.type) || file.size > 4 * 1024 * 1024) {
             input.value = '';
             preview.style.display = 'none';
             alert('فقط تصویر PNG، JPG یا WEBP تا حجم ۴.۵ مگابایت مجاز است.');
@@ -1303,7 +1303,7 @@
             alert('فقط مالک و مدیران کانال می‌توانند فایل ارسال کنند.');
             return;
         }
-        if (file.size > 4.5 * 1024 * 1024) {
+        if (file.size > 4 * 1024 * 1024) {
             alert('حجم هر فایل باید کمتر از ۴.۵ مگابایت باشد.');
             return;
         }
@@ -1353,19 +1353,31 @@
         try {
             activeRecordStream = await navigator.mediaDevices.getUserMedia({ audio: true });
             activeRecordChunks = [];
-            activeRecorder = new MediaRecorder(activeRecordStream);
-            activeRecorder.ondataavailable = event => { if (event.data && event.data.size) activeRecordChunks.push(event.data); };
-            activeRecorder.onstop = async () => {
-                const blob = new Blob(activeRecordChunks, { type: activeRecorder.mimeType || 'audio/webm' });
-                activeRecordStream.getTracks().forEach(track => track.stop());
+            const preferredAudioTypes = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4'];
+            const selectedAudioType = preferredAudioTypes.find(type => MediaRecorder.isTypeSupported(type));
+            activeRecorder = new MediaRecorder(activeRecordStream, selectedAudioType ? { mimeType: selectedAudioType } : undefined);
+            const recorder = activeRecorder;
+            recorder.ondataavailable = event => { if (event.data && event.data.size) activeRecordChunks.push(event.data); };
+            recorder.onerror = event => {
+                if (activeRecordStream) activeRecordStream.getTracks().forEach(track => track.stop());
                 activeRecordStream = null;
-                if (blob.size) {
-                    const ext = (blob.type.split('/')[1] || 'webm').split(';')[0];
-                    const file = new File([blob], 'voice-' + Date.now() + '.' + ext, { type: blob.type });
-                    await uploadMediaFile(file, 'audio');
-                }
+                if (button) { button.innerHTML = '<i class="fas fa-microphone"></i>'; button.title = 'ضبط پیام صوتی'; }
+                alert('خطا در ضبط صدا: ' + (event.error?.message || 'ضبط ناموفق بود.'));
             };
-            activeRecorder.start();
+            recorder.onstop = async () => {
+                const mime = (recorder.mimeType || activeRecordChunks[0]?.type || 'audio/webm').split(';')[0].toLowerCase();
+                const blob = new Blob(activeRecordChunks, { type: mime });
+                if (activeRecordStream) activeRecordStream.getTracks().forEach(track => track.stop());
+                activeRecordStream = null;
+                activeRecorder = null;
+                if (!blob.size) { alert('صدایی ضبط نشد؛ دوباره امتحان کن.'); return; }
+                if (blob.size > 4 * 1024 * 1024) { alert('حجم پیام صوتی از سقف ۴ مگابایت بیشتر شده است. کوتاه‌تر ضبط کن.'); return; }
+                const extensions = { 'audio/webm':'webm', 'audio/mp4':'m4a', 'audio/ogg':'ogg', 'audio/mpeg':'mp3', 'audio/wav':'wav' };
+                const ext = extensions[mime] || 'webm';
+                const file = new File([blob], 'voice-' + Date.now() + '.' + ext, { type: mime });
+                await uploadMediaFile(file, 'audio');
+            };
+            recorder.start(1000);
             if (button) { button.innerHTML = '<i class="fas fa-stop"></i>'; button.title = 'پایان ضبط و ارسال'; }
         } catch (e) {
             if (activeRecordStream) activeRecordStream.getTracks().forEach(track => track.stop());
