@@ -351,7 +351,7 @@
             <i class="fas fa-times float-left text-red-500 cursor-pointer" onclick="cancelReply()"></i>
         </div>
 
-        <input id="mediaFileInput" type="file" accept="image/*,audio/*,video/*,application/pdf,text/plain,.jpg,.jpeg,.png,.gif,.webp,.pdf,.txt,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.zip,.mp4,.mov,.webm,.mp3,.wav,.m4a,.ogg" hidden onchange="uploadSelectedMedia(event)">
+        <input id="mediaFileInput" type="file" accept="image/*,audio/*,video/*,application/pdf,text/plain,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.zip,.mp4,.mov,.webm,.mkv,.avi,.3gp" hidden onchange="uploadSelectedMedia(event)">
         <div id="channelReadOnlyNotice" style="display:none;text-align:center;padding:13px 12px;color:#a5b4fc;background:var(--theme-nav);border-top:1px solid var(--theme-border);font-size:13px;">
             <i class="fas fa-lock"></i> فقط مالک و مدیران این کانال می‌توانند پیام ارسال کنند.
         </div>
@@ -367,8 +367,8 @@
 </div>
 
 <script>
-    // احراز هویت از طریق Cloudflare Worker؛ هیچ کلید محرمانه‌ای در فایل عمومی نیست.
-    const API_BASE = "https://galaxy-chat-api.s90138245.workers.dev";
+    // احراز هویت و API از طریق Appwrite Function؛ کلید محرمانه در فایل عمومی قرار نمی‌گیرد.
+    const API_BASE = "https://chat-galaxy-api.fra.appwrite.run";
     let authToken = localStorage.getItem("galaxy_auth_token") || "";
     let serverRole = "user";
 
@@ -725,12 +725,12 @@
         const password = document.getElementById("authPassword").value;
         const status = document.getElementById("authStatus");
         const button = document.getElementById("authSubmitBtn");
-        if (!/^[a-z0-9_]{3,30}$/.test(username)) {
-            status.textContent = "نام کاربری باید ۳ تا ۳۰ حرف انگلیسی، عدد یا _ باشد.";
+        if (!/^[a-z0-9_]{3,20}$/.test(username)) {
+            status.textContent = "نام کاربری باید ۳ تا ۲۰ حرف انگلیسی، عدد یا _ باشد.";
             return;
         }
-        if (password.length < 6 || password.length > 200) {
-            status.textContent = "رمز عبور باید بین ۶ تا ۲۰۰ نویسه باشد.";
+        if (password.length < 10 || password.length > 128) {
+            status.textContent = "رمز عبور باید بین ۱۰ تا ۱۲۸ نویسه باشد.";
             return;
         }
         button.disabled = true;
@@ -1303,13 +1303,13 @@
             alert('فقط مالک و مدیران کانال می‌توانند فایل ارسال کنند.');
             return;
         }
-        if (file.size > 50 * 1024 * 1024) {
-            alert('حجم هر فایل حداکثر ۵۰ مگابایت است.');
+        if (file.size > 4.5 * 1024 * 1024) {
+            alert('حجم هر فایل باید کمتر از ۴.۵ مگابایت باشد.');
             return;
         }
         const form = new FormData();
         form.append('chat_id', currentChatId);
-        form.append('kind', kind || (file.type.startsWith('image/') ? 'image' : file.type.startsWith('audio/') ? 'audio' : 'file'));
+        form.append('kind', kind || (file.type.startsWith('image/') ? 'image' : file.type.startsWith('audio/') ? 'audio' : file.type.startsWith('video/') ? 'video' : 'file'));
         form.append('file', file, file.name || ('voice-' + Date.now() + '.webm'));
         try {
             const response = await fetch(API_BASE + '/media', {
