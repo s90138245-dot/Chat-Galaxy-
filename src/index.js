@@ -675,7 +675,7 @@ export default {
       }
 
       // دانلود فایل فقط برای اعضای همان گفتگو
-      const mediaMatch = path.match(/^\\/media\\/([a-fA-F0-9]{32})$/);
+      const mediaMatch = path.match(/^\/media\/([a-fA-F0-9]{32})$/);
       if (mediaMatch && method === "GET") {
         const user = await requireUser(request, env);
         if (!user) return json({ error: "ابتدا وارد حساب شوید." }, 401, headers);
@@ -702,7 +702,7 @@ export default {
           return json({ error: "اطلاعات فایل معتبر نیست." }, 404, headers);
         }
 
-        const endpoint = String(env.APPWRITE_ENDPOINT).replace(/\\/+$/, "");
+        const endpoint = String(env.APPWRITE_ENDPOINT).replace(/\/+$/, "");
         const bucketId = "6b22c3e300204dd1e2d0";
         const downloadUrl = endpoint + "/storage/buckets/" + bucketId + "/files/" + fileId + "/download";
         const fileResponse = await fetch(downloadUrl, {
