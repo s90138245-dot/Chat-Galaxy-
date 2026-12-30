@@ -637,7 +637,7 @@
     }
     function canPostToCurrentChat() {
         const type = normalizedChatType(currentChat);
-        if (type === 'channel') return isChatManager(currentChat);
+        if (type === 'channel') return true;
         return type === 'group' || type === 'private';
     }
     function updateChatComposer() {
@@ -651,7 +651,7 @@
         if (notice && normalizedChatType(currentChat) !== 'channel') {
             notice.textContent = 'اطلاعات گفتگو دریافت نشد؛ برای جلوگیری از ارسال ناخواسته، ارسال پیام غیرفعال است.';
         } else if (notice) {
-            notice.innerHTML = '<i class="fas fa-lock"></i> فقط مالک و مدیران این کانال می‌توانند پیام ارسال کنند.';
+            notice.textContent = 'برای ارسال پیام، ابتدا عضو کانال شوید.';
         }
     }
     async function apiRequest(path, method = "GET", body = null, timeoutMs = 30000) {
@@ -1830,7 +1830,7 @@
     const canvas = document.getElementById('galaxyCanvas'); const ctx = canvas.getContext('2d'); let stars = [];
     function initStars() {
         canvas.width = window.innerWidth; canvas.height = window.innerHeight; stars = [];
-        const count = Math.floor((canvas.width * canvas.height) / 1500);
+        const count = Math.min(180, Math.max(55, Math.floor((canvas.width * canvas.height) / 6500)));
         for (let i = 0; i < count; i++) {
             stars.push({ 
                 x: Math.random() * canvas.width, y: Math.random() * canvas.height, 
@@ -1842,6 +1842,10 @@
         }
     }
     function drawStars() {
+        if (document.visibilityState === 'hidden') {
+            starsAnimationStarted = false;
+            return;
+        }
         ctx.clearRect(0, 0, canvas.width, canvas.height);
         stars.forEach(s => {
             s.alpha += s.twinkleSpeed;
@@ -1870,6 +1874,13 @@
         }
         applyTheme(currentTheme);
     }
+
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible' && !starsAnimationStarted) {
+            starsAnimationStarted = true;
+            drawStars();
+        }
+    });
 
     document.addEventListener('click', function(e) {
         if (!e.target.closest('#msgActionMenu') && !e.target.closest('.tool-btn')) closeMsgMenu();
