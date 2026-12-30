@@ -312,9 +312,6 @@
         </div>
         <div class="header-actions flex gap-2">
             <button id="ownerPanelBtn" onclick="openOwnerPanel()" class="icon-btn text-amber-400" style="display:none" title="پنل مالک"><i class="fas fa-shield-alt"></i></button>
-            <a href="https://rubika.ir/aihoshyar" target="_blank" class="icon-btn text-blue-500" title="کانال روبیکا">
-                <i class="fas fa-paper-plane"></i>
-            </a>
             <button onclick="toggleTheme()" class="icon-btn text-yellow-400"><i class="fas fa-moon" id="themeIcon"></i></button>
             <button onclick="openModal('profileModal')" class="icon-btn"><i class="fas fa-cog"></i></button>
         </div>
@@ -368,7 +365,7 @@
 
 <script>
     // احراز هویت و API از طریق Appwrite Function؛ کلید محرمانه در فایل عمومی قرار نمی‌گیرد.
-    const API_BASE = "https://chat-galaxy-api.fra.appwrite.run";
+    const API_BASE = "https://galaxy-chat-api.s90138245.workers.dev";
     let authToken = localStorage.getItem("galaxy_auth_token") || "";
     let serverRole = "user";
 
