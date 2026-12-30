@@ -130,6 +130,17 @@ function getToken(request) {
 }
 
 let profileSchemaPromise = null;
+let reactionSchemaPromise = null;
+async function ensureReactionSchema(env) {
+  if (!reactionSchemaPromise) {
+    reactionSchemaPromise = env.DB.prepare(`CREATE TABLE IF NOT EXISTS message_reactions (
+      message_id TEXT NOT NULL, user_id TEXT NOT NULL, reaction TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (message_id, user_id)
+    )`).run().catch(error => { reactionSchemaPromise = null; throw error; });
+  }
+  await reactionSchemaPromise;
+}
 
 async function ensureProfileSchema(env) {
   if (!profileSchemaPromise) {
@@ -259,6 +270,7 @@ export default {
       }
 
       await ensureProfileSchema(env);
+      await ensureReactionSchema(env);
 
       const url = new URL(request.url);
       const path = url.pathname.replace(/\/+$/, "") || "/";
@@ -900,11 +912,23 @@ export default {
           LIMIT 200
         `).bind(chatId).all();
 
+        const reactionRows = await env.DB.prepare(`
+          SELECT r.message_id, r.user_id, r.reaction, u.username
+          FROM message_reactions r
+          LEFT JOIN users u ON u.id = r.user_id
+          INNER JOIN messages m ON m.id = r.message_id
+          WHERE m.chat_id = ?
+        `).bind(chatId).all();
+        const reactionsByMessage = {};
+        for (const row of reactionRows.results || []) {
+          (reactionsByMessage[row.message_id] ||= []).push({
+            user_id: row.user_id, username: row.username || "کاربر",
+            reaction: row.reaction, mine: Boolean(user && row.user_id === user.id)
+          });
+        }
         const messages = (result.results || []).map(message => ({
-          ...message,
-          text: message.content
+          ...message, text: message.content, reactions: reactionsByMessage[message.id] || []
         }));
-
         return json({ status: "ok", messages }, 200, headers);
       }
 
@@ -959,6 +983,28 @@ export default {
           status: "ok",
           message: { ...message, text: message.content }
         }, 201, headers);
+      }
+
+      // افزودن یا برداشتن ری‌اکشن پیام
+      match = path.match(/^\\/messages\\/([^/]+)\\/reaction$/);
+      if (match && method === "POST") {
+        const user = await requireUser(request, env);
+        if (!user) return json({ error: "ابتدا وارد حساب شوید." }, 401, headers);
+        const messageId = decodeURIComponent(match[1]);
+        const message = await env.DB.prepare("SELECT id, chat_id FROM messages WHERE id = ?").bind(messageId).first();
+        if (!message) return json({ error: "پیام پیدا نشد." }, 404, headers);
+        if (!(await isChatMember(env, message.chat_id, user.id))) return json({ error: "اجازه واکنش به این پیام را ندارید." }, 403, headers);
+        const body = await readBody(request);
+        const reaction = String(body.reaction || "");
+        if (!["👍","❤️","😂","😮","😢","😡"].includes(reaction)) return json({ error: "ری‌اکشن معتبر نیست." }, 400, headers);
+        const existing = await env.DB.prepare("SELECT reaction FROM message_reactions WHERE message_id = ? AND user_id = ?").bind(messageId, user.id).first();
+        if (existing && existing.reaction === reaction) {
+          await env.DB.prepare("DELETE FROM message_reactions WHERE message_id = ? AND user_id = ?").bind(messageId, user.id).run();
+        } else {
+          await env.DB.prepare(`INSERT INTO message_reactions (message_id, user_id, reaction) VALUES (?, ?, ?)
+            ON CONFLICT(message_id, user_id) DO UPDATE SET reaction = excluded.reaction, created_at = CURRENT_TIMESTAMP`).bind(messageId, user.id, reaction).run();
+        }
+        return json({ status: "ok" }, 200, headers);
       }
 
       // ویرایش پیام
