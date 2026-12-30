@@ -637,7 +637,7 @@
     }
     function canPostToCurrentChat() {
         const type = normalizedChatType(currentChat);
-        if (type === 'channel') return true;
+        if (type === 'channel') return isChatManager(currentChat);
         return type === 'group' || type === 'private';
     }
     function updateChatComposer() {
@@ -650,8 +650,10 @@
         if (mediaInput) mediaInput.disabled = !canPost;
         if (notice && normalizedChatType(currentChat) !== 'channel') {
             notice.textContent = 'اطلاعات گفتگو دریافت نشد؛ برای جلوگیری از ارسال ناخواسته، ارسال پیام غیرفعال است.';
+        } else if (notice && normalizedChatType(currentChat) === 'channel') {
+            notice.innerHTML = '<i class="fas fa-lock"></i> فقط مالک و مدیران کانال می‌توانند پیام ارسال کنند.';
         } else if (notice) {
-            notice.textContent = 'برای ارسال پیام، ابتدا عضو کانال شوید.';
+            notice.textContent = 'اطلاعات گفتگو دریافت نشد؛ ارسال پیام غیرفعال است.';
         }
     }
     async function apiRequest(path, method = "GET", body = null, timeoutMs = 30000) {
