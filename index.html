@@ -92,6 +92,10 @@
     .mine .msg-bubble { border-bottom-right-radius: 4px; background: linear-gradient(135deg, var(--theme-primary), var(--theme-secondary)); color: white; }
     .other .msg-bubble { border-bottom-left-radius: 4px; color: white; }
     .msg-pinned { border: 2px solid #f59e0b !important; box-shadow: 0 0 10px rgba(245, 158, 11, 0.4); }
+    .msg-reaction-bar { display:flex; flex-wrap:wrap; gap:5px; margin:5px 3px 0; }
+    .msg-reaction-chip,.msg-add-reaction { border:1px solid rgba(255,255,255,.22); border-radius:999px; padding:3px 8px; font-size:12px; color:var(--theme-text); background:rgba(15,23,42,.55); }
+    .msg-reaction-chip.selected { border-color:#a78bfa; background:rgba(124,58,237,.35); }
+    .msg-add-reaction { opacity:.8; }
     .msg-tools { position: absolute; top: 0; left: -35px; opacity: 0; transition: 0.2s; }
     .mine .msg-tools { left: auto; right: -35px; }
     .msg-container:hover .msg-tools, .msg-container:active .msg-tools { opacity: 1; }
@@ -1541,7 +1545,23 @@
             }
             bubble.appendChild(body);
             const time = document.createElement('div'); time.className = 'msg-time'; const date = msg.created_at ? new Date(msg.created_at) : new Date(); time.textContent = (Number.isNaN(date.getTime()) ? '' : date.toLocaleTimeString('fa-IR',{hour:'2-digit',minute:'2-digit'})) + (msg.edited_at ? ' · ویرایش‌شده' : ''); bubble.appendChild(time);
+            const reactionBar = document.createElement('div'); reactionBar.className = 'msg-reaction-bar';
+            const reactionCounts = {};
+            (Array.isArray(msg.reactions) ? msg.reactions : []).forEach(item => reactionCounts[item.reaction] = (reactionCounts[item.reaction] || 0) + 1);
+            ['👍','❤️','😂','😮','😢','😡'].forEach(emoji => {
+                const count = reactionCounts[emoji] || 0;
+                if (!count) return;
+                const mineReaction = (msg.reactions || []).some(item => item.reaction === emoji && item.mine);
+                const chip = document.createElement('button'); chip.type = 'button';
+                chip.className = 'msg-reaction-chip' + (mineReaction ? ' selected' : '');
+                chip.textContent = emoji + ' ' + count; chip.title = mineReaction ? 'برداشتن ری‌اکشن' : 'ری‌اکشن';
+                chip.onclick = () => toggleMessageReaction(msg.id, emoji); reactionBar.appendChild(chip);
+            });
             wrapper.appendChild(bubble);
+            const addReaction = document.createElement('button'); addReaction.type = 'button';
+            addReaction.className = 'msg-add-reaction'; addReaction.textContent = '＋ واکنش';
+            addReaction.onclick = () => openReactionPicker(msg.id); reactionBar.appendChild(addReaction);
+            wrapper.appendChild(reactionBar);
             const tools = document.createElement('div'); tools.className = 'msg-tools'; const button = document.createElement('button'); button.className = 'tool-btn'; button.innerHTML = '<i class="fas fa-ellipsis-v"></i>'; button.onclick = () => openMsgMenu(msg.id, mine, button); tools.appendChild(button);
             container.append(avatar, wrapper, tools);
             let startX = 0; container.addEventListener('touchstart', e => startX = e.changedTouches[0].clientX, {passive:true});
@@ -1552,6 +1572,17 @@
         // messages automatically when the reader was already near the bottom.
         if (wasNearBottom) box.scrollTop = box.scrollHeight;
         else box.scrollTop = Math.min(previousScrollTop, Math.max(0, box.scrollHeight - box.clientHeight));
+    }
+
+    async function toggleMessageReaction(messageId, reaction) {
+        try { await apiRequest('/messages/' + encodeURIComponent(messageId) + '/reaction', 'POST', { reaction }); await fetchMessages(true); }
+        catch (error) { alert('ثبت ری‌اکشن ناموفق بود: ' + error.message); }
+    }
+    function openReactionPicker(messageId) {
+        const choices = ['👍','❤️','😂','😮','😢','😡'];
+        const choice = prompt('شماره ری‌اکشن را انتخاب کن: 1 👍  2 ❤️  3 😂  4 😮  5 😢  6 😡');
+        const index = Number(choice) - 1;
+        if (Number.isInteger(index) && index >= 0 && index < choices.length) toggleMessageReaction(messageId, choices[index]);
     }
 
     function openMsgMenu(msgId, isMine, trigger) {
