@@ -751,10 +751,6 @@ export default {
         if (!chat) return json({ error: "گفتگو پیدا نشد." }, 404, headers);
         const member = await isChatMember(env, chatId, user.id);
         if (!member) return json({ error: "ابتدا باید عضو این گفتگو شوید." }, 403, headers);
-        if (chat.type === "channel" && !(await canManageChat(env, chatId, user))) {
-          return json({ error: "فقط مالک و مدیران کانال می‌توانند فایل ارسال کنند." }, 403, headers);
-        }
-
         const fileName = String(file.name || "upload").replaceAll("/", "_").replaceAll("\\", "_").replaceAll("\r", "_").replaceAll("\n", "_").slice(0, 180);
         const extension = (fileName.split(".").pop() || "").toLowerCase();
         const allowedExtensions = new Set([
@@ -892,7 +888,8 @@ export default {
             m.*,
             u.username,
             u.username AS sender_name,
-            u.avatar_url AS sender_avatar
+            u.avatar_url AS sender_avatar,
+            EXISTS (SELECT 1 FROM pins p WHERE p.message_id = m.id) AS is_pinned
           FROM messages m
           LEFT JOIN users u ON u.id = m.sender_id
           WHERE m.chat_id = ?
@@ -929,10 +926,6 @@ export default {
 
         if (!member) {
           return json({ error: "ابتدا باید عضو این گفتگو شوید." }, 403, headers);
-        }
-
-        if (chat.type === "channel" && !(await canManageChat(env, chatId, user))) {
-          return json({ error: "فقط مدیران کانال می‌توانند پیام ارسال کنند." }, 403, headers);
         }
 
         let replyTo = body.reply_to ?? null;
@@ -1063,12 +1056,13 @@ export default {
 
         if (!reason) return json({ error: "دلیل گزارش را وارد کنید." }, 400, headers);
 
+        const reportId = randomId();
         await env.DB.prepare(`
           INSERT INTO reports
             (id, reporter_id, target_user_id, chat_id, message_id, reason, status)
           VALUES (?, ?, ?, ?, ?, ?, 'pending')
         `).bind(
-          randomId(),
+          reportId,
           user.id,
           body.target_user_id || null,
           body.chat_id || null,
@@ -1076,7 +1070,7 @@ export default {
           reason
         ).run();
 
-        return json({ status: "ok" }, 201, headers);
+        return json({ status: "ok", report_id: reportId }, 201, headers);
       }
 
       // فهرست گزارش‌ها برای مالک
