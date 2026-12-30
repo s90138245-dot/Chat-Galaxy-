@@ -751,6 +751,9 @@ export default {
         if (!chat) return json({ error: "گفتگو پیدا نشد." }, 404, headers);
         const member = await isChatMember(env, chatId, user.id);
         if (!member) return json({ error: "ابتدا باید عضو این گفتگو شوید." }, 403, headers);
+        if (chat.type === "channel" && !(await canManageChat(env, chatId, user))) {
+          return json({ error: "ارسال فایل در کانال فقط برای مالک و مدیران مجاز است." }, 403, headers);
+        }
         const fileName = String(file.name || "upload").replaceAll("/", "_").replaceAll("\\", "_").replaceAll("\r", "_").replaceAll("\n", "_").slice(0, 180);
         const extension = (fileName.split(".").pop() || "").toLowerCase();
         const allowedExtensions = new Set([
@@ -926,6 +929,9 @@ export default {
 
         if (!member) {
           return json({ error: "ابتدا باید عضو این گفتگو شوید." }, 403, headers);
+        }
+        if (chat.type === "channel" && !(await canManageChat(env, chatId, user))) {
+          return json({ error: "ارسال پیام در کانال فقط برای مالک و مدیران مجاز است." }, 403, headers);
         }
 
         let replyTo = body.reply_to ?? null;
