@@ -681,7 +681,7 @@
             return data;
         } catch (error) {
             if (error && error.name === "AbortError") {
-                throw new Error(`سرور در ${Math.round(timeoutMs / 1000)} ثانیه پاسخ نداد. وضعیت Appwrite Function و گزارش‌های اجرای آن را بررسی کن.`);
+                throw new Error(`درخواست به Cloudflare Worker در ${Math.round(timeoutMs / 1000)} ثانیه پاسخ نداد. وضعیت Worker و گزارش‌های اجرای آن را بررسی کن.`);
             }
             if (error instanceof TypeError) {
                 throw new Error("اتصال به سرور برقرار نشد؛ اینترنت، آدرس Worker و تنظیمات CORS را بررسی کن.");
